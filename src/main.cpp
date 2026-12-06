@@ -1,9 +1,11 @@
 #include <bitset>
 #include <cstdint>
 #include <fstream>
+#include <glm/common.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/scalar_constants.hpp>
+#include <random>
 #include <sstream>
 #include <sys/types.h>
 #include <unordered_map>
@@ -162,25 +164,6 @@ struct Camera {
     float fov; // Field of view in radians
 };
 
-struct Octree {
-    Octree* children[8];
-
-    int depth;
-    glm::vec3 color;
-};
-
-struct SceneNode {
-    glm::vec3 position{0.0};
-    glm::vec3 rotation{0.0};
-    glm::vec3 scale{1.0};
-    glm::vec3 reference_point{0.0};
-
-    GLuint vao;
-    size_t index_count;
-
-    std::vector<SceneNode*> children{};
-};
-
 struct Cube {
     glm::vec3 min;
     glm::vec3 max;
@@ -210,50 +193,125 @@ float project_cube(Cube cube, Ray ray) {
 }
 
 struct Voxel {
-    uint8_t type;
+    Voxel(uint8_t v = 0) : value(v) {}
+    uint8_t value;
 };
 
+
+// Number of brick maps per chunk per axis
+const int CHUNK_DIM = 4; 
+
+// Number of chunks per axis
+const int CHUNK_GRID_DIM = 8; 
+
+// Number of voxels per brick map per axis
 const int BRICK_MAP_DIM = 8;
 
+// Number of brick map per axis
+const int BRICK_GRID_DIM = CHUNK_GRID_DIM * CHUNK_DIM;
+
+// Number of voxels per chunk per axis
+const int VOXELS_PER_CHUNK_DIM = CHUNK_DIM * BRICK_MAP_DIM;
+
+
 struct BrickMap {
-    std::bitset<BRICK_MAP_DIM * BRICK_MAP_DIM * BRICK_MAP_DIM> solidMask;
-    std::vector<uint8_t> materialType;
+    const static size_t N = BRICK_MAP_DIM * BRICK_MAP_DIM * BRICK_MAP_DIM;
+
+    std::bitset<N> solidMask;
+    std::vector<Voxel> voxels;
     glm::vec3 lodColor; // Level of Detail color
+    bool isDirty;
+    
+    bool add(glm::ivec3 localCoord, Voxel voxel) {
+        assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
+        assert(localCoord.x < BRICK_MAP_DIM && localCoord.y < BRICK_MAP_DIM && localCoord.z < BRICK_MAP_DIM);
+
+        int position = localCoord.x + localCoord.y * BRICK_MAP_DIM + localCoord.z * BRICK_MAP_DIM * BRICK_MAP_DIM;
+
+        if (solidMask.test(position))
+            return false;
+        
+        auto idx = pos2idx(position);
+        voxels.insert(voxels.begin() + idx, voxel);
+        solidMask.set(position);
+        isDirty = true;
+
+        return true;
+    }
+
+    bool remove(glm::ivec3 localCoord) {
+        assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
+        assert(localCoord.x < BRICK_MAP_DIM && localCoord.y < BRICK_MAP_DIM && localCoord.z < BRICK_MAP_DIM);
+
+        int position = localCoord.x + localCoord.y * BRICK_MAP_DIM + localCoord.z * BRICK_MAP_DIM * BRICK_MAP_DIM;
+
+        if (!solidMask.test(position))
+            return false;
+        
+        auto idx = pos2idx(position);
+        voxels.erase(voxels.begin() + idx);
+        solidMask.reset(position);
+        isDirty = true;
+
+        return true;
+    }
+
+    Voxel get(glm::ivec3 localCoord) {
+        assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
+        assert(localCoord.x < BRICK_MAP_DIM && localCoord.y < BRICK_MAP_DIM && localCoord.z < BRICK_MAP_DIM);
+
+        int position = localCoord.x + localCoord.y * BRICK_MAP_DIM + localCoord.z * BRICK_MAP_DIM * BRICK_MAP_DIM;
+
+        if (!solidMask.test(position))
+            return Voxel(0);
+
+        return voxels[pos2idx(position)];
+    }
+
+    size_t pos2idx(size_t position) {
+        return (solidMask << (N - position)).count();
+    }
 };
 
-struct GridPointer {
-    uint32_t value;
-    const static uint32_t loaded_mask = 0b1;
+// struct GridPointer {
+//     uint32_t value;
+//     const static uint32_t loaded_mask = 0b1;
+//
+//     GridPointer(int v = 0) : value(v) {}
+//
+//     GridPointer empty() {
+//         return GridPointer(0);
+//     }
+//
+//     bool loaded() {
+//         return loaded_mask & value;
+//     }
+//
+//     uint32_t lod_color() {
+//         return value & ~0xFF;
+//     }
+//
+//     void set_loaded() {
+//         value |= loaded_mask;
+//     }
+//
+//     void set_unloaded() {
+//         value &= ~loaded_mask;
+//     }
+// };
 
-    GridPointer(int v = 0) : value(v) {}
+struct BrickGrid {
+    BrickMap* grid[BRICK_GRID_DIM][BRICK_GRID_DIM][BRICK_GRID_DIM];
 
-    GridPointer empty() {
-        return GridPointer(0);
-    }
-
-    bool loaded() {
-        return loaded_mask & value;
-    }
-
-    uint32_t lod_color() {
-        return value & ~0xFF;
-    }
-
-    void set_loaded() {
-        value |= loaded_mask;
-    }
-
-    void set_unloaded() {
-        value &= ~loaded_mask;
+    BrickMap* operator[](const glm::ivec3& brickCoord) {
+        return grid[brickCoord.x][brickCoord.y][brickCoord.z];
     }
 };
 
-const int BRICK_GRID_DIM = 32; 
-GridPointer brickGrid[BRICK_GRID_DIM][BRICK_GRID_DIM][BRICK_GRID_DIM];
+BrickGrid brickGrid;
 
-const int CHUNK_DIM = 4;
-const int CHUNK_GRID_DIM = 8;
-using Chunk = BrickMap[CHUNK_DIM][CHUNK_DIM][CHUNK_DIM];
+
+using Chunk = BrickMap*[CHUNK_DIM][CHUNK_DIM][CHUNK_DIM];
 
 Chunk chunkGrid[CHUNK_GRID_DIM][CHUNK_GRID_DIM][CHUNK_GRID_DIM];
 
@@ -264,18 +322,89 @@ Chunk chunkGrid[CHUNK_GRID_DIM][CHUNK_GRID_DIM][CHUNK_GRID_DIM];
 // Generate and upload brickMaps according to GPU requests.
 // Execute rendering concurrently.
 struct World {
-    void fetchChunkAt(glm::vec3 worldPos) {}
+    // The world coord that defines the bottom, left, near point in the grid
+    glm::ivec3 zeroCoord; 
+
+    // The chunk that this brick coordinate resides in
+    glm::ivec3 brick2chunk(glm::ivec3 brickCoord) {
+        return brickCoord / CHUNK_DIM;
+    }
+
+    // From chunk space to brick space
+    glm::ivec3 chunk2brick(glm::ivec3 chunkCoord) {
+        return chunkCoord * CHUNK_DIM;
+    }
+
+    // The brick that this voxel coordinate resides in
+    glm::ivec3 voxel2brick(glm::ivec3 voxelCoord) {
+        return voxelCoord / BRICK_MAP_DIM;
+    }
+
+    // From brick space to voxel space
+    glm::ivec3 brick2voxel(glm::ivec3 brickCoord) {
+        return brickCoord * BRICK_MAP_DIM;
+    }
+
+    // The chunk that this voxel coordinate resides in
+    glm::ivec3 voxel2chunk(glm::ivec3 voxelCoord) {
+        return voxelCoord / VOXELS_PER_CHUNK_DIM;
+    }
+
+    // From chunk space to voxel space
+    glm::ivec3 chunk2voxel(glm::ivec3 chunkCoord) {
+        return chunkCoord * VOXELS_PER_CHUNK_DIM;
+    }
+
+    // From local voxel coordinate to world voxel coordinate
+    glm::ivec3 voxel2world(glm::ivec3 voxelCoord) {
+        return zeroCoord + voxelCoord;
+    }
+
+    // From world voxel coordinate to local voxel coordinate. 
+    glm::ivec3 world2voxel(glm::ivec3 worldCoord) {
+        return worldCoord - zeroCoord;
+    }
+
+    // Updates the grid center by updating the local zero coord
+    // using the formula: z = D * (floor((w + D/2) / D) - WD / 2)
+    // where D is the number of voxel on a chunk axis, and WD is the number of chunks on the world axis.
+    void set_grid_center(glm::ivec3 worldCenter) {
+        zeroCoord = chunk2voxel(voxel2chunk(worldCenter + VOXELS_PER_CHUNK_DIM / 2) - glm::ivec3(CHUNK_DIM / 2));
+    }
+
+    bool add(glm::ivec3 worldCoord, Voxel voxel) {
+        auto voxelCoord = world2voxel(worldCoord); 
+        auto brickCoord = voxel2brick(voxelCoord);
+        auto localCoord = voxelCoord - brickCoord * BRICK_MAP_DIM;
+
+        auto brickMap = brickGrid[brickCoord];
+        if (brickMap == nullptr) {
+            brickMap = new BrickMap();
+        }
+
+        return brickMap->add(localCoord, voxel);
+    }
+
+    bool remove_voxel(glm::ivec3 worldCoord) {
+
+    }
+
+    Voxel get_voxel(glm::ivec3 worldCoord) {
+
+    }
+
+    void fetch_chunk(glm::ivec3 chunkCoord) {}
 
     void updateChunkGrid();
 };
 
-// Memory management procedure
+// Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
 // Check for birckmap requests from GPU and forward these.
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
-struct MemoryManager {
-    MemoryManager() {
+struct BrickStream {
+    BrickStream() {
         // Example: Upload buffer (CPU -> GPU)
         int size = 256;
         GLuint uploadBuffer;
@@ -320,7 +449,7 @@ struct Grid3D {
 
 };
 
-std::string file2String(const std::string filePath) {
+std::string file2string(const std::string filePath) {
     std::ifstream file(filePath);
 
     if (!file.is_open())
