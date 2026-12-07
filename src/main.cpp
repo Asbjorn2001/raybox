@@ -5,6 +5,9 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/scalar_constants.hpp>
+#include <list>
+#include <memory>
+#include <queue>
 #include <random>
 #include <sstream>
 #include <sys/types.h>
@@ -13,6 +16,7 @@
 #include <string>
 #include <vector>
 #define GLFW_INCLUDE_NONE
+#define GLM_ENABLE_EXPERIMENTAL
 
 #include <glm/detail/qualifier.hpp>
 #include <glm/ext/vector_float4.hpp>
@@ -24,6 +28,7 @@
 #include <glm/matrix.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/gtx/hash.hpp>
 #include <iostream>
 
 void error_callback(int error, const char* description)
@@ -199,23 +204,23 @@ struct Voxel {
 
 
 // Number of brick maps per chunk per axis
-const int CHUNK_DIM = 4; 
+constexpr int CHUNK_DIM = 4; 
 
 // Number of chunks per axis
-const int CHUNK_GRID_DIM = 8; 
+constexpr int CHUNK_GRID_DIM = 8; 
 
 // Number of voxels per brick map per axis
-const int BRICK_MAP_DIM = 8;
+constexpr int BRICKMAP_DIM = 8;
 
 // Number of brick map per axis
-const int BRICK_GRID_DIM = CHUNK_GRID_DIM * CHUNK_DIM;
+constexpr int BRICK_GRID_DIM = CHUNK_GRID_DIM * CHUNK_DIM;
 
 // Number of voxels per chunk per axis
-const int VOXELS_PER_CHUNK_DIM = CHUNK_DIM * BRICK_MAP_DIM;
+constexpr int VOXELS_PER_CHUNK_DIM = CHUNK_DIM * BRICKMAP_DIM;
 
 
-struct BrickMap {
-    const static size_t N = BRICK_MAP_DIM * BRICK_MAP_DIM * BRICK_MAP_DIM;
+struct Brickmap {
+    const static size_t N = BRICKMAP_DIM * BRICKMAP_DIM * BRICKMAP_DIM;
 
     std::bitset<N> solidMask;
     std::vector<Voxel> voxels;
@@ -224,9 +229,9 @@ struct BrickMap {
     
     bool add(glm::ivec3 localCoord, Voxel voxel) {
         assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
-        assert(localCoord.x < BRICK_MAP_DIM && localCoord.y < BRICK_MAP_DIM && localCoord.z < BRICK_MAP_DIM);
+        assert(localCoord.x < BRICKMAP_DIM && localCoord.y < BRICKMAP_DIM && localCoord.z < BRICKMAP_DIM);
 
-        int position = localCoord.x + localCoord.y * BRICK_MAP_DIM + localCoord.z * BRICK_MAP_DIM * BRICK_MAP_DIM;
+        int position = localCoord.x + localCoord.y * BRICKMAP_DIM + localCoord.z * BRICKMAP_DIM * BRICKMAP_DIM;
 
         if (solidMask.test(position))
             return false;
@@ -241,9 +246,9 @@ struct BrickMap {
 
     bool remove(glm::ivec3 localCoord) {
         assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
-        assert(localCoord.x < BRICK_MAP_DIM && localCoord.y < BRICK_MAP_DIM && localCoord.z < BRICK_MAP_DIM);
+        assert(localCoord.x < BRICKMAP_DIM && localCoord.y < BRICKMAP_DIM && localCoord.z < BRICKMAP_DIM);
 
-        int position = localCoord.x + localCoord.y * BRICK_MAP_DIM + localCoord.z * BRICK_MAP_DIM * BRICK_MAP_DIM;
+        int position = localCoord.x + localCoord.y * BRICKMAP_DIM + localCoord.z * BRICKMAP_DIM * BRICKMAP_DIM;
 
         if (!solidMask.test(position))
             return false;
@@ -258,9 +263,9 @@ struct BrickMap {
 
     Voxel get(glm::ivec3 localCoord) {
         assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
-        assert(localCoord.x < BRICK_MAP_DIM && localCoord.y < BRICK_MAP_DIM && localCoord.z < BRICK_MAP_DIM);
+        assert(localCoord.x < BRICKMAP_DIM && localCoord.y < BRICKMAP_DIM && localCoord.z < BRICKMAP_DIM);
 
-        int position = localCoord.x + localCoord.y * BRICK_MAP_DIM + localCoord.z * BRICK_MAP_DIM * BRICK_MAP_DIM;
+        int position = localCoord.x + localCoord.y * BRICKMAP_DIM + localCoord.z * BRICKMAP_DIM * BRICKMAP_DIM;
 
         if (!solidMask.test(position))
             return Voxel(0);
@@ -300,20 +305,71 @@ struct BrickMap {
 //     }
 // };
 
-struct BrickGrid {
-    BrickMap* grid[BRICK_GRID_DIM][BRICK_GRID_DIM][BRICK_GRID_DIM];
+struct BrickPointer {
+    uint32_t index;
+    bool loaded; 
+};
 
-    BrickMap* operator[](const glm::ivec3& brickCoord) {
-        return grid[brickCoord.x][brickCoord.y][brickCoord.z];
+template<typename T, size_t N>
+struct FixedGrid3D {
+    T grid[N][N][N]{};
+    constexpr T& operator[](const glm::ivec3& coord) noexcept {
+        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
+        return grid[coord.x][coord.y][coord.z];
+    }
+
+    constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
+        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
+        return grid[coord.x][coord.y][coord.z];
+    }
+
+    constexpr bool in_bounds(const glm::ivec3& coord) const {
+        return coord.x >= 0 && static_cast<std::size_t>(coord.x) < N &&
+               coord.y >= 0 && static_cast<std::size_t>(coord.y) < N &&
+               coord.z >= 0 && static_cast<std::size_t>(coord.z) < N;
     }
 };
 
-BrickGrid brickGrid;
+using BrickGrid = FixedGrid3D<Brickmap*, BRICK_GRID_DIM>;
 
+constexpr int MAX_CHUNKS = 1024;
 
-using Chunk = BrickMap*[CHUNK_DIM][CHUNK_DIM][CHUNK_DIM];
+struct Chunk {
+    glm::ivec3 coord;
+    FixedGrid3D<Voxel, VOXELS_PER_CHUNK_DIM> voxels;
+};
 
-Chunk chunkGrid[CHUNK_GRID_DIM][CHUNK_GRID_DIM][CHUNK_GRID_DIM];
+struct ChunkGrid {
+    std::list<std::unique_ptr<Chunk>> cache;
+
+    std::unique_ptr<Chunk>& operator[](const glm::ivec3& chunkCoord) {
+        return get(chunkCoord);
+    }
+
+    std::unique_ptr<Chunk>& get(const glm::ivec3& chunkCoord) {
+        auto it = std::find_if(cache.begin(), cache.end(), [&chunkCoord](Chunk& c) {
+            return c.coord == chunkCoord;
+        });
+        
+        // Cache hit, move to front
+        if (it != cache.end()) {
+            cache.splice(cache.begin(), cache, it);
+            return cache.front();
+        };
+
+        // Cahce miss, check size
+        if (cache.size() >= MAX_CHUNKS) {
+            cache.pop_back();
+        }
+
+        cache.emplace_front(load(chunkCoord));
+        return cache.front();
+    }
+
+    std::unique_ptr<Chunk> load(glm::ivec3 chunkCoord) {
+        return std::make_unique<Chunk>();
+    }
+};
 
 // World generation procedure:
 // Check player position. Did it move into a new quadrant?
@@ -322,8 +378,11 @@ Chunk chunkGrid[CHUNK_GRID_DIM][CHUNK_GRID_DIM][CHUNK_GRID_DIM];
 // Generate and upload brickMaps according to GPU requests.
 // Execute rendering concurrently.
 struct World {
+    ChunkGrid chunkGrid;
     // The world coord that defines the bottom, left, near point in the grid
     glm::ivec3 zeroCoord; 
+    glm::ivec3 chunkGridOffset;
+    glm::ivec3 brickGridOffset;
 
     // The chunk that this brick coordinate resides in
     glm::ivec3 brick2chunk(glm::ivec3 brickCoord) {
@@ -337,22 +396,22 @@ struct World {
 
     // The brick that this voxel coordinate resides in
     glm::ivec3 voxel2brick(glm::ivec3 voxelCoord) {
-        return voxelCoord / BRICK_MAP_DIM;
+        return brickGridOffset + voxelCoord / BRICKMAP_DIM;
     }
 
     // From brick space to voxel space
     glm::ivec3 brick2voxel(glm::ivec3 brickCoord) {
-        return brickCoord * BRICK_MAP_DIM;
+        return (brickCoord - brickGridOffset) * BRICKMAP_DIM;
     }
 
     // The chunk that this voxel coordinate resides in
     glm::ivec3 voxel2chunk(glm::ivec3 voxelCoord) {
-        return voxelCoord / VOXELS_PER_CHUNK_DIM;
+        return chunkGridOffset + voxelCoord / VOXELS_PER_CHUNK_DIM;
     }
 
     // From chunk space to voxel space
     glm::ivec3 chunk2voxel(glm::ivec3 chunkCoord) {
-        return chunkCoord * VOXELS_PER_CHUNK_DIM;
+        return (chunkCoord - chunkGridOffset) * VOXELS_PER_CHUNK_DIM;
     }
 
     // From local voxel coordinate to world voxel coordinate
@@ -369,57 +428,144 @@ struct World {
     // using the formula: z = D * (floor((w + D/2) / D) - WD / 2)
     // where D is the number of voxel on a chunk axis, and WD is the number of chunks on the world axis.
     void set_grid_center(glm::ivec3 worldCenter) {
-        zeroCoord = chunk2voxel(voxel2chunk(worldCenter + VOXELS_PER_CHUNK_DIM / 2) - glm::ivec3(CHUNK_DIM / 2));
-    }
-
-    bool add(glm::ivec3 worldCoord, Voxel voxel) {
-        auto voxelCoord = world2voxel(worldCoord); 
-        auto brickCoord = voxel2brick(voxelCoord);
-        auto localCoord = voxelCoord - brickCoord * BRICK_MAP_DIM;
-
-        auto brickMap = brickGrid[brickCoord];
-        if (brickMap == nullptr) {
-            brickMap = new BrickMap();
+        auto zeroChunkCoord = voxel2chunk(worldCenter + VOXELS_PER_CHUNK_DIM / 2) - glm::ivec3(CHUNK_GRID_DIM / 2);
+        auto newZeroCoord = chunk2voxel(zeroChunkCoord);
+        if (newZeroCoord != zeroCoord) {
+            auto diff = newZeroCoord - zeroCoord;
+            auto axisToRemove = 
+            zeroCoord = newZeroCoord;
         }
 
-        return brickMap->add(localCoord, voxel);
+        chunkGridOffset = zeroChunkCoord % CHUNK_GRID_DIM;
+        brickGridOffset = chunkGridOffset * CHUNK_DIM;
+    }
+
+    bool add_voxel(glm::ivec3 worldCoord, Voxel voxel) {
+        auto voxelCoord = world2voxel(worldCoord); 
+        auto chunkCoord = voxel2chunk(voxelCoord);
+        auto localCoord = voxelCoord - chunkCoord * VOXELS_PER_CHUNK_DIM;
+
+        auto& chunk = chunkGrid[chunkCoord];
+        chunk->voxels[localCoord] = voxel;
+
+        return true;
     }
 
     bool remove_voxel(glm::ivec3 worldCoord) {
+        auto voxelCoord = world2voxel(worldCoord); 
+        auto chunkCoord = voxel2chunk(voxelCoord);
+        auto localCoord = voxelCoord - chunkCoord * VOXELS_PER_CHUNK_DIM;
 
+        auto& chunk = chunkGrid[chunkCoord];
+        chunk->voxels[localCoord] = Voxel(0);
+        
+        return true;
     }
 
     Voxel get_voxel(glm::ivec3 worldCoord) {
+        auto voxelCoord = world2voxel(worldCoord); 
+        auto chunkCoord = voxel2chunk(voxelCoord);
+        auto localCoord = voxelCoord - chunkCoord * VOXELS_PER_CHUNK_DIM;
 
+        auto& chunk = chunkGrid[chunkCoord];
+        return chunk->voxels[localCoord];
     }
 
     void fetch_chunk(glm::ivec3 chunkCoord) {}
-
     void updateChunkGrid();
 };
+
+const int heightMap[10][10] = 
+{
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+};
+
+struct SceneNode {
+    glm::vec3 position;
+    GLuint vao;
+    size_t index_count;
+
+    std::vector<SceneNode*> children;
+};
+
+
+struct BrickGenerator {
+    std::queue<glm::ivec3> jobQueue;
+};
+
+constexpr int MAX_BRICKMAPS = 1024;
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
 // Check for birckmap requests from GPU and forward these.
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
-struct BrickStream {
-    BrickStream() {
-        // Example: Upload buffer (CPU -> GPU)
-        int size = 256;
-        GLuint uploadBuffer;
-        GLbitfield uploadFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-        glCreateBuffers(1, &uploadBuffer);
-        glNamedBufferStorage(uploadBuffer, size, nullptr, uploadFlags);
-        void* uploadPtr = glMapNamedBufferRange(uploadBuffer, 0, size, uploadFlags);
+struct MemoryManager {
+    GLuint brickmapBuffer;
 
-        // Example: Readback buffer (GPU -> CPU)
-        GLuint feedbackBuffer;
-        GLbitfield readFlags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-        glCreateBuffers(1, &feedbackBuffer);
-        glNamedBufferStorage(feedbackBuffer, size, nullptr, readFlags);
-        void* readbackPtr = glMapNamedBufferRange(feedbackBuffer, 0, size, readFlags);
+    std::vector<GLuint> freeSlots;
+    Brickmap brickmaps[MAX_BRICKMAPS];
+    BrickGrid brickgrid;
+
+    MemoryManager() {
+        // TODO: make feedback buffer
+        // int size = 256;
+        // GLuint feedbackBuffer;
+        // GLbitfield readFlags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+        // glCreateBuffers(1, &feedbackBuffer);
+        // glNamedBufferStorage(feedbackBuffer, size, nullptr, readFlags);
+        // void* feedbackPtr = glMapNamedBufferRange(feedbackBuffer, 0, size, readFlags);
+
+        for (GLuint i = 0; i < MAX_BRICKMAPS; i++)
+            freeSlots.push_back(i);
+
+        glCreateBuffers(1, &brickmapBuffer);
+
+        glNamedBufferStorage(
+            brickmapBuffer,
+            MAX_BRICKMAPS * BRICKMAP_DIM,
+            nullptr,
+            GL_DYNAMIC_STORAGE_BIT
+        );
+
+        glBindBufferBase(
+            GL_SHADER_STORAGE_BUFFER,
+            0,
+            brickmapBuffer
+        );
     } 
+
+    GLuint allocate() {
+        if (freeSlots.empty())
+            throw std::runtime_error("Brickmap pool full");
+
+        auto index = freeSlots.back();
+        freeSlots.pop_back();
+
+        return index;
+    }
+
+    void deallocate(GLuint index) {
+        freeSlots.push_back(index);
+    }
+
+    void upload_brickmap(Brickmap* brickmap, GLuint index) {
+        glNamedBufferSubData(
+            brickmapBuffer,
+            index,
+            sizeof(Brickmap),
+            (void*)brickmap
+        );
+    }
 };
 
 struct Player {
