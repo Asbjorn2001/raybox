@@ -11,6 +11,7 @@
 #include <random>
 #include <sstream>
 #include <sys/types.h>
+#include <tuple>
 #include <unordered_map>
 #include <algorithm>
 #include <string>
@@ -28,8 +29,10 @@
 #include <glm/matrix.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/trigonometric.hpp>
-#include <glm/gtx/hash.hpp>
 #include <iostream>
+#include <ranges>
+
+#include <iterator>
 
 void error_callback(int error, const char* description)
 {
@@ -197,6 +200,148 @@ float project_cube(Cube cube, Ray ray) {
     return t_in;
 }
 
+template<typename T, size_t N>
+class FixedGrid3D {
+    private:
+        T grid[N][N][N]{};
+
+    public:
+        struct Iterator {
+            using iterator_category = std::forward_iterator_tag;
+            using difference_type   = std::ptrdiff_t;
+            using value_type        = T;
+            using reference         = T&;  // or also value_type&
+            using pointer           = T*;  
+
+            Iterator(T* gridPtr) : ptr(gridPtr) {}
+
+                reference operator*() const { return *ptr; }
+                pointer operator->() { return ptr; }
+
+                // Prefix increment
+                Iterator& operator++() { ptr++; return *this; }  
+
+                // Postfix increment
+                Iterator operator++(int) { Iterator tmp = *this; ++(*this); return tmp; }
+
+                friend bool operator== (const Iterator& a, const Iterator& b) { return a.ptr == b.ptr; };
+                friend bool operator!= (const Iterator& a, const Iterator& b) { return a.ptr != b.ptr; };
+
+            private:
+                T* ptr; 
+        };
+
+        Iterator begin() { return Iterator(&grid[0][0][0]); }
+        Iterator end()   { return Iterator(&grid[0][0][0] + (N * N * N)); }
+
+        constexpr T& operator[](const glm::ivec3& coord) noexcept {
+            assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
+            return grid[coord.x][coord.y][coord.z];
+        }
+
+        constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
+            assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
+            return grid[coord.x][coord.y][coord.z];
+        }
+
+        constexpr bool in_bounds(const glm::ivec3& coord) const {
+            return coord.x >= 0 && static_cast<std::size_t>(coord.x) < N &&
+                coord.y >= 0 && static_cast<std::size_t>(coord.y) < N &&
+                coord.z >= 0 && static_cast<std::size_t>(coord.z) < N;
+        }
+};
+
+template<typename T, size_t N, size_t M>
+FixedGrid3D<T, M> subgrid(FixedGrid3D<T, N> grid, glm::ivec3 startCoord) {
+    FixedGrid3D<T, M> subGrid;
+    for (int x = startCoord.x; x < M; x++) {
+        for (int y = startCoord.y; y < M; y++) {
+            for (int z = startCoord.z; z < M; z++) {
+                glm::ivec3 position{x, y, z};
+                subGrid[position - startCoord] = grid[position];
+            }
+        }
+    }
+    return subGrid;
+}
+
+template<typename T, size_t N>
+class GridEnumerator {
+    using Grid = FixedGrid3D<T, N>;
+    Grid& grid;
+
+    struct Iterator {
+        glm::ivec3 position{0};
+        decltype(std::begin(std::declval<Grid&>())) iter;
+
+        bool operator!=(const Iterator& other) const {
+            return iter != other.iter;
+        }
+
+        void operator++() {
+            position.z++;
+            if (position.z >= N) {
+                position.z = 0;
+                position.y++;
+                if (position.y >= N) {
+                    position.y = 0;
+                    position.x++;
+                }
+            }
+            ++iter;
+        }
+
+        auto operator*() const {
+            return std::tie(position, *iter);
+        }
+    };
+
+    public:
+    explicit GridEnumerator(Grid& grid) : grid(grid) {}
+
+    Iterator begin() { return Iterator{ glm::ivec3(0), std::begin(grid) }; }
+    Iterator end() { return Iterator{ glm::ivec3(N, 0, 0), std::end(grid) }; }
+};
+
+template<typename T, size_t N>
+auto enumerate3d(FixedGrid3D<T, N> grid) {
+    return GridEnumerator(grid);
+}
+
+template <typename T>
+class Enumerator {
+    T& iterable;
+
+    struct Iterator {
+        size_t index;
+        decltype(std::begin(std::declval<T&>())) iter;
+
+        bool operator!=(const Iterator& other) const {
+            return iter != other.iter;
+        }
+
+        void operator++() {
+            ++index;
+            ++iter;
+        }
+
+        auto operator*() const {
+            return std::tie(index, *iter);
+        }
+    };
+
+public:
+    explicit Enumerator(T& iterable) : iterable(iterable) {}
+
+    Iterator begin() { return {0, std::begin(iterable)}; }
+    Iterator end()   { return {0, std::end(iterable)}; }
+};
+
+template <typename T>
+auto enumerate(T& iterable) {
+    return Enumerator<T>(iterable);
+}
+
 struct Voxel {
     Voxel(uint8_t v = 0) : value(v) {}
     uint8_t value;
@@ -218,6 +363,7 @@ constexpr int BRICK_GRID_DIM = CHUNK_GRID_DIM * CHUNK_DIM;
 // Number of voxels per chunk per axis
 constexpr int VOXELS_PER_CHUNK_DIM = CHUNK_DIM * BRICKMAP_DIM;
 
+using BrickmapGrid = FixedGrid3D<Voxel, BRICKMAP_DIM>;
 
 struct Brickmap {
     const static size_t N = BRICKMAP_DIM * BRICKMAP_DIM * BRICKMAP_DIM;
@@ -226,6 +372,17 @@ struct Brickmap {
     std::vector<Voxel> voxels;
     glm::vec3 lodColor; // Level of Detail color
     bool isDirty;
+
+    Brickmap() = default;
+    // Brickmap(); // TODO: generate from vec of voxels
+    Brickmap(const BrickmapGrid& grid) {
+        for (auto [i, voxel] : enumerate(grid)) {
+            if (voxel.value != 0) {
+                solidMask.set(i);
+                voxels.push_back(voxel);
+            }
+        }
+    }
     
     bool add(glm::ivec3 localCoord, Voxel voxel) {
         assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
@@ -273,8 +430,8 @@ struct Brickmap {
         return voxels[pos2idx(position)];
     }
 
-    size_t pos2idx(size_t position) {
-        return (solidMask << (N - position)).count();
+    size_t pos2idx(size_t bitPos) {
+        return (solidMask << (N - bitPos)).count();
     }
 };
 
@@ -310,37 +467,46 @@ struct BrickPointer {
     bool loaded; 
 };
 
-template<typename T, size_t N>
-struct FixedGrid3D {
-    T grid[N][N][N]{};
-    constexpr T& operator[](const glm::ivec3& coord) noexcept {
-        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
-        return grid[coord.x][coord.y][coord.z];
-    }
-
-    constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
-        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
-        return grid[coord.x][coord.y][coord.z];
-    }
-
-    constexpr bool in_bounds(const glm::ivec3& coord) const {
-        return coord.x >= 0 && static_cast<std::size_t>(coord.x) < N &&
-               coord.y >= 0 && static_cast<std::size_t>(coord.y) < N &&
-               coord.z >= 0 && static_cast<std::size_t>(coord.z) < N;
-    }
-};
-
 using BrickGrid = FixedGrid3D<Brickmap*, BRICK_GRID_DIM>;
+using VoxelGrid = FixedGrid3D<Voxel, VOXELS_PER_CHUNK_DIM>;
 
 constexpr int MAX_CHUNKS = 1024;
 
+
 struct Chunk {
     glm::ivec3 coord;
-    FixedGrid3D<Voxel, VOXELS_PER_CHUNK_DIM> voxels;
+    VoxelGrid voxels;
+    using Brickmaps = FixedGrid3D<Brickmap, CHUNK_DIM>;
+
+    Brickmaps brickmaps() {
+        Brickmaps bricks; 
+        for (auto [pos, v] : enumerate3d(bricks)) {
+            bricks[pos] = Brickmap(subgrid<Voxel, VOXELS_PER_CHUNK_DIM, BRICKMAP_DIM>(voxels, pos * BRICKMAP_DIM));
+        }
+
+        return bricks;
+    }
+};
+
+struct ChunkGenerator {
+    Chunk generate(glm::ivec3 chunkCoord) {
+        VoxelGrid voxels{};
+        for (int x = 0; x < VOXELS_PER_CHUNK_DIM; x++) {
+            for (int z = 0; z < VOXELS_PER_CHUNK_DIM; z++) {
+                voxels[{x, 0, z}] = Voxel(1);
+            }
+        }
+
+        return Chunk {
+            .coord = chunkCoord,
+            .voxels = voxels,
+        };  
+    }
 };
 
 struct ChunkGrid {
     std::list<std::unique_ptr<Chunk>> cache;
+    ChunkGenerator generator;
 
     std::unique_ptr<Chunk>& operator[](const glm::ivec3& chunkCoord) {
         return get(chunkCoord);
@@ -367,7 +533,7 @@ struct ChunkGrid {
     }
 
     std::unique_ptr<Chunk> load(glm::ivec3 chunkCoord) {
-        return std::make_unique<Chunk>();
+        return std::make_unique<Chunk>(generator.generate(chunkCoord));
     }
 };
 
@@ -636,6 +802,11 @@ int main() {
     glEnable(GL_CULL_FACE);
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
+    World world{};
+    auto& chunk = world.chunkGrid.get({0, 0, 0});
+    MemoryManager memory{};
+    auto idx = memory.allocate();
+    // memory.upload_brickmap();
 
     GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
     SceneNode root_node = {};
