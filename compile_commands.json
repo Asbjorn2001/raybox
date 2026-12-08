@@ -1,0 +1,17 @@
+[
+  {
+    "arguments": [
+      "/usr/bin/g++",
+      "-c",
+      "-Iinclude",
+      "-std=c++23",
+      "-Wall",
+      "-o",
+      "raybox",
+      "src/main.cpp"
+    ],
+    "directory": "/home/asbjorn/Projects/raybox",
+    "file": "/home/asbjorn/Projects/raybox/src/main.cpp",
+    "output": "/home/asbjorn/Projects/raybox/raybox"
+  }
+]
