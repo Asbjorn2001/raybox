@@ -1,6 +1,8 @@
+#pragma once
+
 #include "common.h"
 
-template <typename T>
+/* template <typename T>
 class Enumerator {
     T& iterable;
 
@@ -32,9 +34,6 @@ public:
 template <typename T>
 auto enumerate(T& iterable) {
     return Enumerator<T>(iterable);
-}
+} */
 
-bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
-    return (v.x >= l.x && v.y >= l.y && v.z >= l.z &&
-            v.x < h.x && v.y < h.y && v.z < h.z);
-}
+bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h);

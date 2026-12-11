@@ -1,30 +1,19 @@
-#include <bitset>
-#include <cstdint>
+#define GLFW_INCLUDE_NONE
+#define GLM_ENABLE_EXPERIMENTAL
+
+#include "common.h"
+#include "glad/glad.h"
 #include <fstream>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/scalar_constants.hpp>
-#include <list>
-#include <memory>
-#include <queue>
-#include <random>
 #include <sstream>
 #include <sys/types.h>
-#include <tuple>
-#include <unordered_map>
-#include <algorithm>
 #include <string>
 #include <vector>
-#define GLFW_INCLUDE_NONE
-#define GLM_ENABLE_EXPERIMENTAL
-
-
-#include "common.h"
-
 #include <glm/detail/qualifier.hpp>
 #include <glm/ext/vector_float4.hpp>
-#include "../include/glad/glad.h"
 #include <GLFW/glfw3.h>
 #include <glm/vec4.hpp>
 #include <glm/vec3.hpp>
@@ -33,9 +22,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
-#include <ranges>
-
-#include <iterator>
+#include "grid.h"
+#include "world.h"
 
 void error_callback(int error, const char* description)
 {
@@ -197,77 +185,6 @@ struct SceneNode {
     std::vector<SceneNode*> children;
 };
 
-
-struct BrickGenerator {
-    std::queue<glm::ivec3> jobQueue;
-};
-
-constexpr int MAX_BRICKMAPS = 1024;
-
-// Memory stream procedure
-// Check for chunks that must be loaded from disk, and start loading.
-// Check for birckmap requests from GPU and forward these.
-// Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
-// Keep BrickGrid (pointers) up to date.
-struct MemoryManager {
-    GLuint brickmapBuffer;
-
-    std::vector<GLuint> freeSlots;
-    Brickmap brickmaps[MAX_BRICKMAPS];
-    BrickGrid brickgrid;
-
-    MemoryManager() {
-        // TODO: make feedback buffer
-        // int size = 256;
-        // GLuint feedbackBuffer;
-        // GLbitfield readFlags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-        // glCreateBuffers(1, &feedbackBuffer);
-        // glNamedBufferStorage(feedbackBuffer, size, nullptr, readFlags);
-        // void* feedbackPtr = glMapNamedBufferRange(feedbackBuffer, 0, size, readFlags);
-
-        for (GLuint i = 0; i < MAX_BRICKMAPS; i++)
-            freeSlots.push_back(i);
-
-        glCreateBuffers(1, &brickmapBuffer);
-
-        glNamedBufferStorage(
-            brickmapBuffer,
-            MAX_BRICKMAPS * BRICKMAP_DIM,
-            nullptr,
-            GL_DYNAMIC_STORAGE_BIT
-        );
-
-        glBindBufferBase(
-            GL_SHADER_STORAGE_BUFFER,
-            0,
-            brickmapBuffer
-        );
-    } 
-
-    GLuint allocate() {
-        if (freeSlots.empty())
-            throw std::runtime_error("Brickmap pool full");
-
-        auto index = freeSlots.back();
-        freeSlots.pop_back();
-
-        return index;
-    }
-
-    void deallocate(GLuint index) {
-        freeSlots.push_back(index);
-    }
-
-    void upload_brickmap(Brickmap* brickmap, GLuint index) {
-        glNamedBufferSubData(
-            brickmapBuffer,
-            index,
-            sizeof(Brickmap),
-            (void*)brickmap
-        );
-    }
-};
-
 struct Player {
     glm::vec3 position;
 
@@ -336,11 +253,20 @@ int main() {
     glEnable(GL_CULL_FACE);
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
-    World world{};
-    auto& chunk = world.chunkGrid.get({0, 0, 0});
-    MemoryManager memory{};
-    auto idx = memory.allocate();
+    // World world{};
+    // auto& chunk = world.chunkGrid.get({0, 0, 0});
+    // MemoryManager memory{};
+    // auto idx = memory.allocate();
     // memory.upload_brickmap();
+    auto chunk = Grid<Voxel, 16>{};
+    for (auto&& [pos, voxel] : enumerate3d(chunk.slice())) {
+        if (pos.x == pos.y && pos.x == pos.z) 
+            voxel = Voxel(1);
+    }
+    for (auto [pos, voxel] : enumerate3d(chunk.slice({5, 5, 5}))) {
+        if (voxel.value == 1) 
+            std::cout << pos.x << ", " << pos.y << ", " << pos.z << "\n";
+    }
 
     GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
     SceneNode root_node = {};

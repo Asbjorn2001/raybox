@@ -8,10 +8,13 @@ SRCDIR = src
 OBJDIR = obj
 
 SOURCES := $(wildcard $(SRCDIR)/*.c) $(wildcard $(SRCDIR)/*.cpp)
-OBJECTS := $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.o,$(filter %.c,$(SRCS))) \
-           $(patsubst $(SRCDIR)/%.cpp,$(OBJDIR)/%.o,$(filter %.cpp,$(SRCS)))
+OBJECTS := $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.o,$(filter %.c,$(SOURCES))) \
+           $(patsubst $(SRCDIR)/%.cpp,$(OBJDIR)/%.o,$(filter %.cpp,$(SOURCES)))
 
-MAIN = $(SRCDIR)/main.cpp
+MAIN = main.cpp
+
+$(OBJDIR):
+	mkdir -p $(OBJDIR)
 
 $(BIN): $(MAIN) $(OBJECTS)
 	$(CXX) -o $@ $^ $(LIB) $(CXXFLAGS)
@@ -22,9 +25,10 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(OBJDIR)
 $(OBJDIR)/%.o: $(SRCDIR)/%.c | $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-default: build run
-
 build: $(BIN)
 
-run:
+run: $(BIN)
 	./$(BIN)
+
+clean:
+	rm -f $(OBJECTS) $(BIN)

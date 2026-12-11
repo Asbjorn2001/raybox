@@ -1,4 +1,5 @@
 #include "common.h"
+#include "utils.h"
 #include <tuple>
 
 template<typename T, size_t N>
@@ -62,9 +63,9 @@ class GridSlice {
     public:
     GridSlice(G& grid, glm::ivec3 start, glm::ivec3 end) 
         : grid(grid), s(start), e(end) {
-            assert((in_bounds(s, glm::ivec3{0, 0, 0}, glm::ivec3{N, N, N}) &&
-                    in_bounds(e, s, glm::ivec3{N, N, N})) &&
-                    "Invalid start and end coordinates for grid slice");
+            assert((in_bounds(start, glm::ivec3{0, 0, 0}, glm::ivec3{N, N, N}) &&
+                    in_bounds(end, start, glm::ivec3{N, N, N})) &&
+                    "Invalid start and end coords for grid slice");
         }
 
     struct Iterator {
@@ -100,7 +101,7 @@ class GridSlice {
         friend bool operator== (const Iterator& a, const Iterator& b) { return a.coord == b.coord; };
         friend bool operator!= (const Iterator& a, const Iterator& b) { return a.coord != b.coord; };
 
-        glm::ivec3 local_coord() { return coord - start; }
+        glm::ivec3 local_coord() const { return coord - start; }
 
         private:
         G& grid;
@@ -109,14 +110,14 @@ class GridSlice {
         glm::ivec3 end;
     };
 
-    Iterator& begin() { return { Iterator {grid, s, e, s} }; }
-    Iterator& end() { return Iterator{ grid, s, e, { e.x, s.y, s.z } }; }
+    Iterator begin() { return  Iterator {grid, s, e, s}; }
+    Iterator end() { return Iterator{ grid, s, e, { e.x, s.y, s.z } }; }
 };
 
 template<typename T, size_t N>
 class GridEnumerator {
     using G = GridSlice<T, N>;
-    G& slice;
+    G slice;
 
     struct Iterator {
         decltype(std::begin(std::declval<G&>())) iter;
@@ -130,7 +131,7 @@ class GridEnumerator {
         }
 
         auto operator*() const {
-            return std::tuple{iter.local_coord(), *iter};
+            return std::tuple<glm::ivec3, T&>{iter.local_coord(), *iter};
         }
     };
 

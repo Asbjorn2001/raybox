@@ -17,32 +17,32 @@ struct World {
 
     // The chunk that this brick coordinate resides in
     glm::ivec3 brick2chunk(glm::ivec3 brickCoord) {
-        return brickCoord / CHUNK_DIM;
+        return brickCoord / BRICK2CHUNK;
     }
 
     // From chunk space to brick space
     glm::ivec3 chunk2brick(glm::ivec3 chunkCoord) {
-        return chunkCoord * CHUNK_DIM;
+        return chunkCoord * BRICK2CHUNK;
     }
 
     // The brick that this voxel coordinate resides in
     glm::ivec3 voxel2brick(glm::ivec3 voxelCoord) {
-        return brickGridOffset + voxelCoord / BRICKMAP_DIM;
+        return brickGridOffset + voxelCoord / VOXEL2BRICK;
     }
 
     // From brick space to voxel space
     glm::ivec3 brick2voxel(glm::ivec3 brickCoord) {
-        return (brickCoord - brickGridOffset) * BRICKMAP_DIM;
+        return (brickCoord - brickGridOffset) * VOXEL2BRICK;
     }
 
     // The chunk that this voxel coordinate resides in
     glm::ivec3 voxel2chunk(glm::ivec3 voxelCoord) {
-        return chunkGridOffset + voxelCoord / VOXELS_PER_CHUNK_DIM;
+        return chunkGridOffset + voxelCoord / VOXEL2CHUNK;
     }
 
     // From chunk space to voxel space
     glm::ivec3 chunk2voxel(glm::ivec3 chunkCoord) {
-        return (chunkCoord - chunkGridOffset) * VOXELS_PER_CHUNK_DIM;
+        return (chunkCoord - chunkGridOffset) * VOXEL2CHUNK;
     }
 
     // From local voxel coordinate to world voxel coordinate
@@ -60,8 +60,8 @@ struct World {
     // where D is the number of voxel on a chunk axis, and WD is the number of chunks on the world axis.
     void set_grid_center(glm::ivec3 worldCenter) {
         auto zeroChunkCoord = voxel2chunk(
-            worldCenter + VOXELS_PER_CHUNK_DIM / 2
-        ) - glm::ivec3(CHUNK_GRID_DIM / 2);
+            worldCenter + VOXEL2CHUNK / 2
+        ) - glm::ivec3(CHUNK2WORLD / 2);
 
         auto newZeroCoord = chunk2voxel(zeroChunkCoord);
         if (newZeroCoord != zeroCoord) {
@@ -70,14 +70,14 @@ struct World {
             zeroCoord = newZeroCoord;
         }
 
-        chunkGridOffset = zeroChunkCoord % CHUNK_GRID_DIM;
-        brickGridOffset = chunkGridOffset * CHUNK_DIM;
+        chunkGridOffset = zeroChunkCoord % CHUNK2WORLD;
+        brickGridOffset = chunkGridOffset * BRICK2CHUNK;
     }
 
     bool add_voxel(glm::ivec3 worldCoord, Voxel voxel) {
         auto voxelCoord = world2voxel(worldCoord); 
         auto chunkCoord = voxel2chunk(voxelCoord);
-        auto localCoord = voxelCoord - chunkCoord * VOXELS_PER_CHUNK_DIM;
+        auto localCoord = voxelCoord - chunkCoord * VOXEL2CHUNK;
 
         auto& chunk = chunks.get(chunkCoord);
         chunk->voxels[localCoord] = voxel;
@@ -88,7 +88,7 @@ struct World {
     bool remove_voxel(glm::ivec3 worldCoord) {
         auto voxelCoord = world2voxel(worldCoord); 
         auto chunkCoord = voxel2chunk(voxelCoord);
-        auto localCoord = voxelCoord - chunkCoord * VOXELS_PER_CHUNK_DIM;
+        auto localCoord = voxelCoord - chunkCoord * VOXEL2CHUNK;
 
         auto& chunk = chunks.get(chunkCoord);
         chunk->voxels[localCoord] = Voxel(0);
@@ -99,7 +99,7 @@ struct World {
     Voxel get_voxel(glm::ivec3 worldCoord) {
         auto voxelCoord = world2voxel(worldCoord); 
         auto chunkCoord = voxel2chunk(voxelCoord);
-        auto localCoord = voxelCoord - chunkCoord * VOXELS_PER_CHUNK_DIM;
+        auto localCoord = voxelCoord - chunkCoord * VOXEL2CHUNK;
 
         auto& chunk = chunks.get(chunkCoord);
         return chunk->voxels[localCoord];

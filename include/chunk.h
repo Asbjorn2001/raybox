@@ -1,9 +1,9 @@
 #include "common.h"
 #include "brickmap.h"
 
-using BrickGrid = Grid<Brickmap*, BRICK_GRID_DIM>;
-using VoxelGrid = Grid<Voxel, VOXELS_PER_CHUNK_DIM>;
-using Brickmaps = Grid<Brickmap, CHUNK_DIM>;
+using BrickGrid = Grid<Brickmap*, BRICK2WORLD>;
+using VoxelGrid = Grid<Voxel, VOXEL2CHUNK>;
+using Brickmaps = Grid<Brickmap, BRICK2CHUNK>;
 
 constexpr int MAX_CHUNKS = 1024;
 
@@ -11,7 +11,7 @@ struct Chunk {
 
     glm::ivec3 coord;
     VoxelGrid voxels;
-    Grid<bool, CHUNK_DIM> dirtyBricks;
+    Grid<bool, BRICK2CHUNK> dirtyBricks;
 
     Brickmaps brickmaps();
 

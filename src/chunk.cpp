@@ -4,7 +4,7 @@
 Brickmaps Chunk::brickmaps() {
     Brickmaps bricks; 
     for (auto [pos, v] : enumerate3d(bricks.slice())) {
-        bricks[pos] = Brickmap(subgrid<Voxel, VOXELS_PER_CHUNK_DIM, BRICKMAP_DIM>(voxels, pos * BRICKMAP_DIM));
+        bricks[pos] = Brickmap(subgrid<Voxel, VOXEL2CHUNK, VOXEL2BRICK>(voxels, pos * VOXEL2BRICK));
     }
 
     return bricks;
@@ -12,9 +12,8 @@ Brickmaps Chunk::brickmaps() {
 
 Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
     VoxelGrid voxels{};
-    GridSlice<Voxel, VOXELS_PER_CHUNK_DIM> slice{voxels, {2, 2, 2}, {4, 4, 4}};
-    for (int x = 0; x < VOXELS_PER_CHUNK_DIM; x++) {
-        for (int z = 0; z < VOXELS_PER_CHUNK_DIM; z++) {
+    for (int x = 0; x < VOXEL2CHUNK; x++) {
+        for (int z = 0; z < VOXEL2CHUNK; z++) {
             voxels[{x, 0, z}] = Voxel(1);
         }
     }

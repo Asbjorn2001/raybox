@@ -6,8 +6,8 @@
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <memory>
 #include <sys/types.h>
+#include <memory>
 #include <unordered_map>
 #include <algorithm>
 #include <ranges>
@@ -15,9 +15,9 @@
 #include <vector>
 #include <list>
 #include <iostream>
+#include <queue>
 #include <cassert>
 #include "glad/glad.h"
-#include "utils.h"
 
 struct Voxel {
     Voxel(uint8_t v = 0) : value(v) {}
@@ -25,16 +25,16 @@ struct Voxel {
 };
 
 // Number of brick maps per chunk per axis
-constexpr int CHUNK_DIM = 4; 
+constexpr int BRICK2CHUNK = 4; 
 
 // Number of chunks per axis
-constexpr int CHUNK_GRID_DIM = 8; 
+constexpr int CHUNK2WORLD = 8; 
 
 // Number of voxels per brick map per axis
-constexpr int BRICKMAP_DIM = 8;
+constexpr int VOXEL2BRICK = 8;
 
 // Number of brick map per axis
-constexpr int BRICK_GRID_DIM = CHUNK_GRID_DIM * CHUNK_DIM;
+constexpr int BRICK2WORLD = CHUNK2WORLD * BRICK2CHUNK;
 
 // Number of voxels per chunk per axis
-constexpr int VOXELS_PER_CHUNK_DIM = CHUNK_DIM * BRICKMAP_DIM;
+constexpr int VOXEL2CHUNK = BRICK2CHUNK * VOXEL2BRICK;

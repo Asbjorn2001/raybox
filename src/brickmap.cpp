@@ -7,9 +7,9 @@ Brickmap::Brickmap(const BrickmapGrid& grid) {
 
 bool Brickmap::add(glm::ivec3 localCoord, Voxel voxel) {
     assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
-    assert(localCoord.x < BRICKMAP_DIM && localCoord.y < BRICKMAP_DIM && localCoord.z < BRICKMAP_DIM);
+    assert(localCoord.x < VOXEL2BRICK && localCoord.y < VOXEL2BRICK && localCoord.z < VOXEL2BRICK);
 
-    int position = localCoord.x + localCoord.y * BRICKMAP_DIM + localCoord.z * BRICKMAP_DIM * BRICKMAP_DIM;
+    int position = localCoord.x + localCoord.y * VOXEL2BRICK + localCoord.z * VOXEL2BRICK * VOXEL2BRICK;
 
     if (solidMask.test(position))
         return false;
@@ -24,9 +24,9 @@ bool Brickmap::add(glm::ivec3 localCoord, Voxel voxel) {
 
 bool Brickmap::remove(glm::ivec3 localCoord) {
     assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
-    assert(localCoord.x < BRICKMAP_DIM && localCoord.y < BRICKMAP_DIM && localCoord.z < BRICKMAP_DIM);
+    assert(localCoord.x < VOXEL2BRICK && localCoord.y < VOXEL2BRICK && localCoord.z < VOXEL2BRICK);
 
-    int position = localCoord.x + localCoord.y * BRICKMAP_DIM + localCoord.z * BRICKMAP_DIM * BRICKMAP_DIM;
+    int position = localCoord.x + localCoord.y * VOXEL2BRICK + localCoord.z * VOXEL2BRICK * VOXEL2BRICK;
 
     if (!solidMask.test(position))
         return false;
@@ -41,9 +41,9 @@ bool Brickmap::remove(glm::ivec3 localCoord) {
 
 Voxel Brickmap::get(glm::ivec3 localCoord) {
     assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
-    assert(localCoord.x < BRICKMAP_DIM && localCoord.y < BRICKMAP_DIM && localCoord.z < BRICKMAP_DIM);
+    assert(localCoord.x < VOXEL2BRICK && localCoord.y < VOXEL2BRICK && localCoord.z < VOXEL2BRICK);
 
-    int position = localCoord.x + localCoord.y * BRICKMAP_DIM + localCoord.z * BRICKMAP_DIM * BRICKMAP_DIM;
+    int position = localCoord.x + localCoord.y * VOXEL2BRICK + localCoord.z * VOXEL2BRICK * VOXEL2BRICK;
 
     if (!solidMask.test(position))
         return Voxel(0);

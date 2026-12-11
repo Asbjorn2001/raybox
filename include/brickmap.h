@@ -2,10 +2,10 @@
 #include "grid.h"
 #include <bitset>
 
-using BrickmapGrid = Grid<Voxel, BRICKMAP_DIM>;
+using BrickmapGrid = Grid<Voxel, VOXEL2BRICK>;
 
 struct Brickmap {
-    const static size_t N = BRICKMAP_DIM * BRICKMAP_DIM * BRICKMAP_DIM;
+    const static size_t N = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 
     std::bitset<N> solidMask;
     std::vector<Voxel> voxels;
