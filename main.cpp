@@ -1,29 +1,15 @@
+#include <cstdlib>
 #define GLFW_INCLUDE_NONE
 #define GLM_ENABLE_EXPERIMENTAL
 
-#include "common.h"
-#include "glad/glad.h"
 #include <fstream>
-#include <glm/common.hpp>
-#include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/matrix_transform.hpp>
-#include <glm/ext/scalar_constants.hpp>
 #include <sstream>
-#include <sys/types.h>
-#include <string>
-#include <vector>
-#include <glm/detail/qualifier.hpp>
-#include <glm/ext/vector_float4.hpp>
 #include <GLFW/glfw3.h>
-#include <glm/vec4.hpp>
-#include <glm/vec3.hpp>
-#include <glm/mat4x4.hpp>
-#include <glm/matrix.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/trigonometric.hpp>
-#include <iostream>
+#include "gpustream.h"
+#include "common.h"
 #include "grid.h"
 #include "world.h"
+#include "allocator.h"
 
 void error_callback(int error, const char* description)
 {
@@ -90,27 +76,6 @@ static const std::vector<GLuint> voxel_indices = {
     5, 1, 4,
     1, 0, 4,
 };
-
-static const char* vertex_shader_text =
-"#version 460\n"
-"in vec3 vPos;\n"
-"in vec3 vCol;\n"
-"uniform mat4 mvp;\n"
-"out vec3 color;\n"
-"void main()\n"
-"{\n"
-"    gl_Position = mvp * vec4(vPos, 1.0);\n"
-"    color = vCol;\n"
-"}\n";
- 
-static const char* fragment_shader_text =
-"#version 460\n"
-"in vec3 color;\n"
-"out vec4 fragment;\n"
-"void main()\n"
-"{\n"
-"    fragment = vec4(color, 1.0);\n"
-"}\n";
 
 GLuint generate_vao(
     const std::vector<glm::vec3>& vertices,
@@ -207,11 +172,6 @@ struct Player {
     }
 };
 
-// A 3D grid for developing voxel sculptures.
-struct Grid3D {
-
-};
-
 std::string file2string(const std::string filePath) {
     std::ifstream file(filePath);
 
@@ -253,19 +213,13 @@ int main() {
     glEnable(GL_CULL_FACE);
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
-    // World world{};
-    // auto& chunk = world.chunkGrid.get({0, 0, 0});
-    // MemoryManager memory{};
-    // auto idx = memory.allocate();
-    // memory.upload_brickmap();
-    auto chunk = Grid<Voxel, 16>{};
-    for (auto&& [pos, voxel] : enumerate3d(chunk.slice())) {
-        if (pos.x == pos.y && pos.x == pos.z) 
-            voxel = Voxel(1);
-    }
-    for (auto [pos, voxel] : enumerate3d(chunk.slice({5, 5, 5}))) {
-        if (voxel.value == 1) 
-            std::cout << pos.x << ", " << pos.y << ", " << pos.z << "\n";
+    World world{};
+    auto& chunk = world.chunks.get({0, 0, 0});
+    GPUStream gpuStream{};
+    auto brickmaps = chunk->brickmaps();
+    for (auto& bm : brickmaps.slice()) {
+        auto index = gpuStream.allocate();
+        gpuStream.upload_brickmap(&bm, index);
     }
 
     GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
@@ -274,12 +228,32 @@ int main() {
     root_node.children.push_back(&voxel_node);
 
     // Compile shaders
+    const std::string vertex_shader_text = file2string("src/shaders/basic.vert");
+    const std::string fragment_shader_text = file2string("src/shaders/basic.frag");
+    const auto vertex_shader_raw = vertex_shader_text.c_str();
+    const auto fragment_shader_raw = fragment_shader_text.c_str();
+
+    auto mem = malloc(100 * 8);
+    SetAllocator<10, 3, 1> allocator{mem};
+    auto p1 = allocator.malloc(4);
+    allocator.print();
+    auto p2 = allocator.malloc(8);
+    allocator.print();
+    allocator.free(p1);
+    allocator.print();
+    auto p3 = allocator.malloc(2);
+    allocator.print();
+    auto p4 = allocator.malloc(4);
+    allocator.print();
+    allocator.free(p2);
+    allocator.print();
+
     const GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vertex_shader, 1, &vertex_shader_text, NULL);
+    glShaderSource(vertex_shader, 1, &vertex_shader_raw, NULL);
     glCompileShader(vertex_shader);
  
     const GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragment_shader, 1, &fragment_shader_text, NULL);
+    glShaderSource(fragment_shader, 1, &fragment_shader_raw, NULL);
     glCompileShader(fragment_shader);
  
     const GLuint program = glCreateProgram();

@@ -1,6 +1,8 @@
-#include "common.h"
+#pragma once
+
 #include "utils.h"
 #include <tuple>
+#include <utility>
 
 template<typename T, size_t N>
 class GridSlice;
@@ -12,6 +14,9 @@ class Grid {
 
     public:
         using value_type = T;
+        static const int AXIS = N; // Length of an axis
+        static const int PLANE = N * N; // Area of a plane
+        static const int VOLUME = N * N * N; // Total volume
 
         constexpr size_t dim() { return N; }
 
@@ -33,6 +38,31 @@ class Grid {
 
         constexpr GridSlice<T, N> slice(glm::ivec3 start = {0, 0, 0}, glm::ivec3 end = {N, N, N}) {
             return GridSlice<T, N>(*this, start, end);
+        }
+
+        /// Converts from a world coordinate to the inner coordinate of this grid type.
+        /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
+        static constexpr glm::ivec3 coord_inner(const glm::ivec3& coord) {
+            auto inner = coord % AXIS;
+            inner.x = inner.x < 0 ? AXIS - inner.x : inner.x;
+            inner.y = inner.y < 0 ? AXIS - inner.y : inner.y;
+            inner.z = inner.z < 0 ? AXIS - inner.z : inner.z;
+            return inner;
+        }
+
+        /// Convert a lower level coordinate to a higher level,
+        /// essentially expanding the coordinates system.
+        static constexpr glm::ivec3 coord_upper(const glm::ivec3& coord) {
+            // Shift the coordinate if negative, to get the proper qudrant.
+            int x = coord.x - coord.x < 0 ? AXIS : 0; 
+            int y = coord.y - coord.y < 0 ? AXIS : 0; 
+            int z = coord.z - coord.z < 0 ? AXIS : 0; 
+            return glm::ivec3{x, y, z} / AXIS;
+        }
+
+        /// Convert a higher level coordinate to the lower level of this grid.
+        static constexpr glm::ivec3 coord_lower(const glm::ivec3& coord) {
+            return coord * AXIS; 
         }
 };
 
@@ -143,6 +173,7 @@ class GridEnumerator {
 };
 
 template<typename T, size_t N>
-auto enumerate3d(GridSlice<T, N> slice) {
-    return GridEnumerator(slice);
+GridEnumerator<T, N> enumerate3d(GridSlice<T, N> slice) {
+    return GridEnumerator<T, N>(slice);
 }
+

@@ -1,9 +1,4 @@
 #include "brickmap.h"
-#include "utils.h"
-
-Brickmap::Brickmap(const BrickmapGrid& grid) {
-    // TODO
-}
 
 bool Brickmap::add(glm::ivec3 localCoord, Voxel voxel) {
     assert(localCoord.x >= 0 && localCoord.y >= 0 && localCoord.z >= 0);
@@ -17,7 +12,6 @@ bool Brickmap::add(glm::ivec3 localCoord, Voxel voxel) {
     auto idx = pos2idx(position);
     voxels.insert(voxels.begin() + idx, voxel);
     solidMask.set(position);
-    isDirty = true;
 
     return true;
 }
@@ -34,7 +28,6 @@ bool Brickmap::remove(glm::ivec3 localCoord) {
     auto idx = pos2idx(position);
     voxels.erase(voxels.begin() + idx);
     solidMask.reset(position);
-    isDirty = true;
 
     return true;
 }
