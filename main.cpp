@@ -5,11 +5,9 @@
 #include <fstream>
 #include <sstream>
 #include <GLFW/glfw3.h>
-#include "gpustream.h"
 #include "common.h"
 #include "grid.h"
 #include "world.h"
-#include "allocator.h"
 
 void error_callback(int error, const char* description)
 {
@@ -212,15 +210,12 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
+    Channel<BrickmapRequest> brickmapRequests(256);
+    Channel<BrickmapResponse> brickmapResponses(256);
+
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
-    World world{};
-    auto& chunk = world.chunks.get({0, 0, 0});
-    GPUStream gpuStream{};
-    auto brickmaps = chunk->brickmaps();
-    for (auto& bm : brickmaps.slice()) {
-        auto index = gpuStream.allocate();
-        gpuStream.upload_brickmap(&bm, index);
-    }
+    World world{glm::ivec3(0), brickmapRequests, brickmapResponses};
+    GPUStream gpuStream{brickmapRequests, brickmapResponses};
 
     GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
     SceneNode root_node = {};
@@ -233,20 +228,20 @@ int main() {
     const auto vertex_shader_raw = vertex_shader_text.c_str();
     const auto fragment_shader_raw = fragment_shader_text.c_str();
 
-    auto mem = malloc(100 * 8);
-    SetAllocator<10, 3, 1> allocator{mem};
-    auto p1 = allocator.malloc(4);
-    allocator.print();
-    auto p2 = allocator.malloc(8);
-    allocator.print();
-    allocator.free(p1);
-    allocator.print();
-    auto p3 = allocator.malloc(2);
-    allocator.print();
-    auto p4 = allocator.malloc(4);
-    allocator.print();
-    allocator.free(p2);
-    allocator.print();
+    // SetAllocator<10, 2, 8> allocator;
+    // std::cout << allocator.TOTAL_SIZE << "\n";
+    // auto p1 = allocator.malloc(4);
+    // allocator.print();
+    // auto p2 = allocator.malloc(8);
+    // allocator.print();
+    // allocator.free(p1);
+    // allocator.print();
+    // auto p3 = allocator.malloc(2);
+    // allocator.print();
+    // auto p4 = allocator.malloc(4);
+    // allocator.print();
+    // allocator.free(p2);
+    // allocator.print();
 
     const GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(vertex_shader, 1, &vertex_shader_raw, NULL);

@@ -1,5 +1,9 @@
+#pragma once
+
 #include "common.h"
 #include "chunk.h"
+#include "chunk_stream.h"
+#include "gpustream.h"
 
 
 // World generation procedure:
@@ -9,21 +13,32 @@
 // Generate and upload brickMaps according to GPU requests.
 // Execute rendering concurrently.
 struct World {
+    using BrickGrid = Grid<BrickmapPointer, BRICK2WORLD>;
+    using ChunkGrid = Grid<Chunk, CHUNK2WORLD>;
+
+    Channel<BrickmapRequest> brickRequestCh;
+    Channel<BrickmapResponse> brickResponseCh;
+
     ChunkPool chunks;
+    BrickGrid brickGrid;
+    GPUStream gpuStream;
+
+    World(const glm::ivec3& worldCenter);
+
     // The world coord that defines the bottom, left, near point in the grid
     glm::ivec3 zeroCoord; 
-    glm::ivec3 chunkGridOffset;
-    glm::ivec3 brickGridOffset;
 
     // Updates the grid center by updating the local zero coord
-    // using the formula: z = D * (floor((w + D/2) / D) - WD / 2)
-    // where D is the number of voxel on a chunk axis, and WD is the number of chunks on the world axis.
-    void set_grid_center(glm::ivec3 worldCenter);
+    void set_world_center(const glm::ivec3& worldCenter);
 
-    Voxel& get(glm::ivec3 worldCoord);
-    void set(glm::ivec3 worldCoord, Voxel voxel);
-    bool remove(glm::ivec3 worldCoord);
+    Voxel get(const glm::ivec3& worldCoord);
+    void set(const glm::ivec3& worldCoord, Voxel voxel);
+    Voxel remove(const glm::ivec3& worldCoord);
 
     void fetch_chunk(glm::ivec3 chunkCoord);
     void updateChunkGrid();
+
+    private:
+    BrickmapPointer generate_pointer_at(const glm::ivec3& brickCoord);
+    Brickmap& get_brickmap(const glm::ivec3& brickCoord);
 };

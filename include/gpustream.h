@@ -1,54 +1,49 @@
+#pragma once
+
 #include <common.h>
 #include <brickmap.h>
+#include "allocator.h"
+#include "channel.h"
 
-struct BrickGenerator {
-    std::queue<glm::ivec3> jobQueue;
+struct BrickmapRequest {
+    glm::ivec3 brickCoord;
+};
+
+struct BrickmapResponse {
+    glm::ivec3 brickCoord;
+    Brickmap brickmap;
 };
 
 constexpr int MAX_BRICKMAPS = 1024;
-constexpr int MAX_VOXELS = 4096;
-constexpr int MIN_BLOCKSIZE = 4;
-
-// struct BuddyNode {
-//     size_t pointer; // Pointer to the block in memory represented by this node
-//     size_t size; // Size of the memory block pointed to by this node
-//     size_t largestFreeBlock; // The largest allocatable size in this node
-//     BuddyNode* left = nullptr;
-//     BuddyNode* right = nullptr;
-// };
-//
-// struct BuddyAllocator {
-//     BuddyNode* root;
-//     size_t totalSize;
-//     uint8_t* memory;
-//
-//     BuddyAllocator(size_t size, uint8_t* memory);
-//
-//     void* malloc(size_t size);
-//     bool free(size_t pointer);
-// };
-
+constexpr size_t MAX_SETS = MAX_BRICKMAPS / 2;
+constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
+constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
-// Check for birckmap requests from GPU and forward these.
+// Check for brickmap requests from GPU and forward these.
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
 struct GPUStream {
+    GLuint brickGridBuffer;
     GLuint brickmapBuffer;
     GLuint voxelBuffer;
+
+    Channel<BrickmapRequest>& brickRequestCh;
+    Channel<BrickmapResponse>& brickResponseCh;
 
     std::vector<GLuint> freeSlots;
     Brickmap brickmaps[MAX_BRICKMAPS];
 
-    Voxel voxels[MAX_VOXELS];
-    // BuddyNode memoryRoot;
+    SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxelAllocator;
 
-    GPUStream(); 
+    GPUStream(
+        Channel<BrickmapRequest>& brickmapRequests,
+        Channel<BrickmapResponse>& brickmapResponses
+    ); 
 
     GLuint allocate();
-
     void deallocate(GLuint index);
-
     void upload_brickmap(Brickmap* brickmap, GLuint index);
+    // void upload_brickgrid(const World::BrickGrid& brickGrid);
 };

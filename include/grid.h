@@ -54,9 +54,9 @@ class Grid {
         /// essentially expanding the coordinates system.
         static constexpr glm::ivec3 coord_upper(const glm::ivec3& coord) {
             // Shift the coordinate if negative, to get the proper qudrant.
-            int x = coord.x - coord.x < 0 ? AXIS : 0; 
-            int y = coord.y - coord.y < 0 ? AXIS : 0; 
-            int z = coord.z - coord.z < 0 ? AXIS : 0; 
+            int x = coord.x - (coord.x < 0 ? AXIS : 0); 
+            int y = coord.y - (coord.y < 0 ? AXIS : 0); 
+            int z = coord.z - (coord.z < 0 ? AXIS : 0); 
             return glm::ivec3{x, y, z} / AXIS;
         }
 

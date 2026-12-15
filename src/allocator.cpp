@@ -1,7 +1,7 @@
 #include "allocator.h"
 #include <bit>
 
-size_t getLargest(BuddyNode* child, size_t halfSize) {
+size_t get_largest(BuddyNode* child, size_t halfSize) {
     return child ? child->largest : halfSize;
 }
 
@@ -21,8 +21,8 @@ BuddyNode* add_helper(BuddyNode* node, size_t size, size_t minBlockSize) {
         return nullptr;
     }
 
-    size_t leftFree = getLargest(node->left, halfSize);
-    size_t rightFree = getLargest(node->right, halfSize);
+    size_t leftFree = get_largest(node->left, halfSize);
+    size_t rightFree = get_largest(node->right, halfSize);
 
     // Pick the child with the SMALLEST sufficient free block (Best-Fit)
     bool goLeft = (leftFree >= size) && (rightFree < size || leftFree <= rightFree);
@@ -51,8 +51,8 @@ BuddyNode* add_helper(BuddyNode* node, size_t size, size_t minBlockSize) {
     // Update this parent's largest free block after child allocation
     if (result) {
         node->largest = std::max(
-            getLargest(node->left, halfSize),
-            getLargest(node->right, halfSize)
+            get_largest(node->left, halfSize),
+            get_largest(node->right, halfSize)
         );
     }
 
@@ -102,8 +102,8 @@ bool remove_helper(BuddyNode* node, size_t pointer) {
 
     // Otherwise update the largest field
     node->largest = std::max(
-        getLargest(node->left, halfSize),
-        getLargest(node->right, halfSize)
+        get_largest(node->left, halfSize),
+        get_largest(node->right, halfSize)
     );
 
     return false;

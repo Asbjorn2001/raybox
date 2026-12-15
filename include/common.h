@@ -38,3 +38,8 @@ constexpr int BRICK2WORLD = CHUNK2WORLD * BRICK2CHUNK;
 
 // Number of voxels per chunk per axis
 constexpr int VOXEL2CHUNK = BRICK2CHUNK * VOXEL2BRICK;
+
+template<size_t N>
+inline size_t coord2index(const glm::ivec3& coord) {
+    return coord.x * N * N + coord.y * N + coord.z;
+}

@@ -1,3 +1,4 @@
+#include <cstring>
 #include <gpustream.h>
 
 /* void initialize_memory_node(BuddyNode* node, size_t pointer, size_t size) {
@@ -121,7 +122,10 @@ bool BuddyAllocator::free(size_t pointer) {
     return false;
 } */
 
-GPUStream::GPUStream() {
+GPUStream::GPUStream(
+        Channel<BrickmapRequest>& brickRequestCh,
+        Channel<BrickmapResponse>& brickResponseCh
+) : brickRequestCh(brickRequestCh), brickResponseCh(brickResponseCh) {
         // TODO: make feedback buffer
         // int size = 256;
         // GLuint feedbackBuffer;
@@ -133,9 +137,6 @@ GPUStream::GPUStream() {
         // Initialize brickmap memory
         for (GLuint i = 0; i < MAX_BRICKMAPS; i++)
             freeSlots.push_back(i);
-
-        // Initialize buddy system
-        // initialize_memory_node(&memoryRoot, 0, sizeof(voxels));
 
         glCreateBuffers(1, &brickmapBuffer);
 
@@ -175,5 +176,8 @@ void GPUStream::upload_brickmap(Brickmap* brickmap, GLuint index) {
             sizeof(Brickmap::solidMask),
             (void*)&brickmap->solidMask
             );
+
+    auto pointer = voxelAllocator.malloc(brickmap->voxels.size());
+    memcpy(pointer, brickmap->voxels.data(), brickmap->voxels.size());
 }
 
