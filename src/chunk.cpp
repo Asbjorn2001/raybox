@@ -84,14 +84,14 @@ void ChunkPool::update() {
 
 Chunk* ChunkPool::get(const glm::ivec3& chunkCoord) {
     auto it = std::find_if(
-        cache.begin(),
-        cache.end(),
+        cache.rbegin(),
+        cache.rend(),
         [&chunkCoord](const Chunk& c) { return c.coord == chunkCoord; }
     );
 
     // Cache hit, move to front
-    if (it != cache.end()) {
-        cache.splice(cache.begin(), cache, it);
+    if (it != cache.rend()) {
+        cache.splice(cache.begin(), cache, std::prev(it.base()));
         return &cache.front();
     };
 

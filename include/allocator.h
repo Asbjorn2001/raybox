@@ -32,7 +32,7 @@ struct SetAllocator {
     uint8_t* memory;
 
     SetAllocator() {
-        this->memory = reinterpret_cast<uint8_t*>(calloc(TOTAL_SIZE, 1));
+        this->memory = reinterpret_cast<uint8_t*>(malloc(TOTAL_SIZE));
         for (int setIdx = 0; setIdx < Sets; setIdx++) {
             sets[setIdx] = nullptr;
             this->largestTable[MAX_DEPTH - 1].insert(setIdx);
@@ -73,21 +73,17 @@ struct SetAllocator {
     }
 
     void free(void* pointer) {
-        auto addr = reinterpret_cast<uint8_t*>(pointer);
-        auto base = reinterpret_cast<uint8_t*>(memory);
-
-        if (addr < base || addr - base >= TOTAL_SIZE)
+        size_t offset = pointer2offset(pointer);
+        if (offset < 0)
             return;
 
-        size_t iPointer = addr - base;
-
-        size_t setIdx = iPointer / MaxBlockSize;
+        size_t setIdx = offset / MaxBlockSize;
         auto& set = sets[setIdx];
         if (!set) return;
         size_t idx = set->largest ? std::countr_zero(set->largest) - MIN_BIT : MAX_DEPTH;
 
         size_t setBase = setIdx * MaxBlockSize;
-        remove(set, iPointer - setBase);
+        remove(set, offset - setBase);
         size_t newIdx = set ? std::countr_zero(set->largest) - MIN_BIT : MAX_DEPTH - 1;
 
         if (idx != newIdx) {
@@ -98,6 +94,22 @@ struct SetAllocator {
             largestTable[newIdx].insert(setIdx);
             availableMask |= (uint64_t(1) << newIdx);
         }
+    }
+
+    void* offset2pointer(size_t offset) {
+        if (offset >= TOTAL_SIZE)
+            return nullptr;
+        return static_cast<void*>(memory + offset);
+    }
+
+    size_t pointer2offset(void* pointer) {
+        auto addr = reinterpret_cast<uint8_t*>(pointer);
+        auto base = reinterpret_cast<uint8_t*>(memory);
+
+        if (addr < base || addr - base >= TOTAL_SIZE)
+            return -1;
+
+        return addr - base;
     }
 
     void print() {

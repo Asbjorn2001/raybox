@@ -3,6 +3,7 @@
 #include "common.h"
 #include "brickmap.h"
 #include "channel.h"
+#include <functional>
 
 struct Chunk {
     using VoxelGrid = Grid<Voxel, VOXEL2CHUNK>;
@@ -39,6 +40,7 @@ struct ChunkGenerator {
 struct ChunkPool {
     std::list<Chunk> cache;
     ChunkGenerator generator;
+    std::unordered_map<glm::ivec3, std::queue<std::function<void()>>> loadCallbacks;
     
     Channel<ChunkRequest> chunkRequestCh;
     Channel<ChunkResponse> chunkResponseCh;

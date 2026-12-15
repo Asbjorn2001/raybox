@@ -30,7 +30,6 @@ World::World(const glm::ivec3& worldCenter) :
                 break;
 
             if (auto request = brickRequestCh.try_receive()) {
-                // Generate occlusion brickmap
                 const auto& brickmap = get_brickmap(request->brickCoord);
                 BrickmapResponse respone(request->brickCoord, preprocess(brickmap));
                 while (!brickResponseCh.try_send(respone) && !brickResponseCh.is_closed()) {

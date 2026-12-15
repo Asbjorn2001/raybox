@@ -2,7 +2,6 @@
 
 #include "common.h"
 #include "chunk.h"
-#include "chunk_stream.h"
 #include "gpustream.h"
 
 

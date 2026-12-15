@@ -4,13 +4,15 @@
 #include "grid.h"
 #include <bitset>
 
+struct RawBrickmap;
+
 struct Brickmap {
     using VoxelGrid = Grid<Voxel, VOXEL2BRICK>;
     const static size_t N = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 
     std::bitset<N> solidMask;
     std::vector<Voxel> voxels;
-    glm::vec3 lodColor; // Level of Detail color
+    uint32_t lodColor; // Level of Detail color
 
     Brickmap() = default;
 
@@ -27,6 +29,7 @@ struct Brickmap {
     void set(const glm::ivec3& localCoord, Voxel voxel);
     Voxel remove(const glm::ivec3& localCoord);
     bool has_gemoetry();
+    uint32_t lod_color();
 
     friend Brickmap preprocess(const Brickmap& brickmap);
 
@@ -34,6 +37,11 @@ struct Brickmap {
     size_t pos2idx(size_t bitPos) const;
 };
 
+struct RawBrickmap {
+    std::bitset<Brickmap::N> solidMask;
+    uint32_t voxelPointer;
+    uint32_t lodColor;
+};
 
 
 struct BrickmapPointer {

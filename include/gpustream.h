@@ -25,6 +25,8 @@ constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
 struct GPUStream {
+    using BrickGrid = Grid<BrickmapPointer, BRICK2WORLD>;
+
     GLuint brickGridBuffer;
     GLuint brickmapBuffer;
     GLuint voxelBuffer;
@@ -33,9 +35,10 @@ struct GPUStream {
     Channel<BrickmapResponse>& brickResponseCh;
 
     std::vector<GLuint> freeSlots;
-    Brickmap brickmaps[MAX_BRICKMAPS];
-
-    SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxelAllocator;
+    RawBrickmap brickmaps[MAX_BRICKMAPS];
+    glm::ivec3 gridReference[MAX_BRICKMAPS];
+    BrickGrid brickGrid;
+    SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxels;
 
     GPUStream(
         Channel<BrickmapRequest>& brickmapRequests,
@@ -44,6 +47,9 @@ struct GPUStream {
 
     GLuint allocate();
     void deallocate(GLuint index);
-    void upload_brickmap(Brickmap* brickmap, GLuint index);
-    // void upload_brickgrid(const World::BrickGrid& brickGrid);
+
+    void upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord);
+    void update_brickmap(GLuint index, Brickmap& brickmap);
+    void delete_brickmap(GLuint index);
+    void upload_brickgrid();
 };
