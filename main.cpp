@@ -1,12 +1,9 @@
 #include <cstdlib>
 #define GLFW_INCLUDE_NONE
-#define GLM_ENABLE_EXPERIMENTAL
 
 #include <fstream>
 #include <sstream>
 #include <GLFW/glfw3.h>
-#include "common.h"
-#include "grid.h"
 #include "world.h"
 
 void error_callback(int error, const char* description)
@@ -210,12 +207,8 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
-    Channel<BrickmapRequest> brickmapRequests(256);
-    Channel<BrickmapResponse> brickmapResponses(256);
-
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
-    World world{glm::ivec3(0), brickmapRequests, brickmapResponses};
-    GPUStream gpuStream{brickmapRequests, brickmapResponses};
+    World world{glm::ivec3(0)};
 
     GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
     SceneNode root_node = {};
@@ -256,13 +249,17 @@ int main() {
     glAttachShader(program, fragment_shader);
     glLinkProgram(program);
 
-    const GLint mvp_location = glGetUniformLocation(program, "mvp");
+    // const GLint mvp_location = glGetUniformLocation(program, "mvp");
+    const GLint inverseVPLocation = glGetUniformLocation(program, "inverseVP");
+    const GLint cameraPosLocation = glGetUniformLocation(program, "cameraPos");
+    const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
 
     while (!glfwWindowShouldClose(window)) {
         double time = glfwGetTime();
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
+        glm::vec2 screenSize(width, height);
         float ratio = width / (float)height;
         float near = 1.0; float far = 50.0;
 
@@ -301,8 +298,17 @@ int main() {
 
         glm::mat4 v = glm::lookAt(camera.position, camera.look_at, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
+        glm::mat4 inverseVP = glm::inverse(p * v);
 
-        for(auto node : root_node.children) {
+        glUniformMatrix4fv(inverseVPLocation, 1, GL_FALSE, (const GLfloat*)&inverseVP); 
+        glUniformMatrix4fv(cameraPosLocation, 1, GL_FALSE, (const GLfloat*)&camera.position); 
+        glUniformMatrix4fv(screenSizeLocation, 1, GL_FALSE, (const GLfloat*)&screenSize); 
+
+        glUseProgram(program);
+        // TODO: draw a single square across the screen 
+        glDrawElements(GL_TRIANGLES, 4, GL_UNSIGNED_INT, NULL);
+
+        /* for(auto node : root_node.children) {
             glm::vec3 axis {1.0, 1.0, 1.0};
             glm::mat4 r = glm::rotate({1}, (float)time, axis);
             glm::mat4 t = glm::translate({1}, node->position);
@@ -310,11 +316,13 @@ int main() {
 
             glm::mat4 mvp = p * v * m;
 
+
             glUseProgram(program);
             glUniformMatrix4fv(mvp_location, 1, GL_FALSE, (const GLfloat*)&mvp);
             glBindVertexArray(node->vao);
             glDrawElements(GL_TRIANGLES, node->index_count, GL_UNSIGNED_INT, NULL);
-        }
+        } */
+
         glfwSwapBuffers(window);
         glfwPollEvents();
     }

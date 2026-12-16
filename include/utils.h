@@ -2,42 +2,15 @@
 
 #include "common.h"
 
-/* template <typename T>
-class Enumerator {
-    T& iterable;
-
-    struct Iterator {
-        size_t index;
-        decltype(std::begin(std::declval<T&>())) iter;
-
-        bool operator!=(const Iterator& other) const {
-            return iter != other.iter;
-        }
-
-        void operator++() {
-            ++index;
-            ++iter;
-        }
-
-        auto operator*() const {
-            return std::tie(index, *iter);
-        }
-    };
-
-public:
-    explicit Enumerator(T& iterable) : iterable(iterable) {}
-
-    Iterator begin() { return {0, std::begin(iterable)}; }
-    Iterator end()   { return {0, std::end(iterable)}; }
-};
-
-template <typename T>
-auto enumerate(T& iterable) {
-    return Enumerator<T>(iterable);
-} */
-
 bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h);
 
-template <typename R, typename T>
-concept range_of = std::ranges::range<R> && 
-                   std::same_as<std::ranges::range_value_t<R>, T>;
+template<size_t N>
+inline size_t coord2index(const glm::ivec3& coord) {
+    return coord.x * N * N + coord.y * N + coord.z;
+}
+
+struct IVec3Hash {
+    size_t operator()(const glm::ivec3& v) const noexcept {
+        return static_cast<size_t>(v.x * 73856093) ^ static_cast<size_t>(v.y * 19349663) ^ static_cast<size_t>(v.z * 83492791);
+    }
+};

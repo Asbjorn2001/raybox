@@ -34,6 +34,9 @@ struct GPUStream {
     Channel<BrickmapRequest>& brickRequestCh;
     Channel<BrickmapResponse>& brickResponseCh;
 
+    // World coord representing the current (0,0,0) of the grid.
+    glm::ivec3 zeroCoord;
+
     std::vector<GLuint> freeSlots;
     RawBrickmap brickmaps[MAX_BRICKMAPS];
     glm::ivec3 gridReference[MAX_BRICKMAPS];
@@ -47,6 +50,9 @@ struct GPUStream {
 
     GLuint allocate();
     void deallocate(GLuint index);
+
+    void update_grid(const glm::ivec3& newZeroCoord);
+    void update();
 
     void upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord);
     void update_brickmap(GLuint index, Brickmap& brickmap);

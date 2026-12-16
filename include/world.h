@@ -12,14 +12,12 @@
 // Generate and upload brickMaps according to GPU requests.
 // Execute rendering concurrently.
 struct World {
-    using BrickGrid = Grid<BrickmapPointer, BRICK2WORLD>;
     using ChunkGrid = Grid<Chunk, CHUNK2WORLD>;
 
     Channel<BrickmapRequest> brickRequestCh;
     Channel<BrickmapResponse> brickResponseCh;
 
     ChunkPool chunks;
-    BrickGrid brickGrid;
     GPUStream gpuStream;
 
     World(const glm::ivec3& worldCenter);
@@ -29,13 +27,11 @@ struct World {
 
     // Updates the grid center by updating the local zero coord
     void set_world_center(const glm::ivec3& worldCenter);
+    void update();
 
     Voxel get(const glm::ivec3& worldCoord);
     void set(const glm::ivec3& worldCoord, Voxel voxel);
     Voxel remove(const glm::ivec3& worldCoord);
-
-    void fetch_chunk(glm::ivec3 chunkCoord);
-    void updateChunkGrid();
 
     private:
     BrickmapPointer generate_pointer_at(const glm::ivec3& brickCoord);

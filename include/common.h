@@ -1,13 +1,11 @@
 #pragma once
 
-#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/common.hpp>
 #include <glm/vec4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtx/hash.hpp>
 #include <sys/types.h>
 #include <memory>
 #include <unordered_map>
@@ -40,8 +38,3 @@ constexpr int BRICK2WORLD = CHUNK2WORLD * BRICK2CHUNK;
 
 // Number of voxels per chunk per axis
 constexpr int VOXEL2CHUNK = BRICK2CHUNK * VOXEL2BRICK;
-
-template<size_t N>
-inline size_t coord2index(const glm::ivec3& coord) {
-    return coord.x * N * N + coord.y * N + coord.z;
-}

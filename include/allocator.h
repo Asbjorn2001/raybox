@@ -29,10 +29,8 @@ struct SetAllocator {
     BuddyNode* sets[Sets];
     std::unordered_set<size_t> largestTable[MAX_DEPTH + 1];
     uint64_t availableMask;
-    uint8_t* memory;
 
     SetAllocator() {
-        this->memory = reinterpret_cast<uint8_t*>(malloc(TOTAL_SIZE));
         for (int setIdx = 0; setIdx < Sets; setIdx++) {
             sets[setIdx] = nullptr;
             this->largestTable[MAX_DEPTH - 1].insert(setIdx);
@@ -40,16 +38,16 @@ struct SetAllocator {
         availableMask |= uint64_t(1) << (MAX_DEPTH - 1);
     }
 
-    void* malloc(size_t size) {
+    std::optional<size_t> malloc(size_t size) {
         if (size == 0 || size > MaxBlockSize)
-            return nullptr;
+            return std::nullopt;
 
         size_t target = std::max(size, MinBlockSize);
         size_t idx = std::bit_width(target - 1) - MIN_BIT;
 
         uint64_t validMask = availableMask & (~uint64_t(0) << idx);
         if (validMask == 0)
-            return nullptr;
+            return std::nullopt;
 
         size_t bestIdx = std::countr_zero(validMask);
 
@@ -69,12 +67,11 @@ struct SetAllocator {
             availableMask |= (uint64_t(1) << newIdx);
         }
 
-        return static_cast<void*>(memory + setIdx * MaxBlockSize + node->pointer);
+        return setIdx * MaxBlockSize + node->pointer;
     }
 
-    void free(void* pointer) {
-        size_t offset = pointer2offset(pointer);
-        if (offset < 0)
+    void free(size_t offset) {
+        if (offset >= TOTAL_SIZE)
             return;
 
         size_t setIdx = offset / MaxBlockSize;
@@ -94,22 +91,6 @@ struct SetAllocator {
             largestTable[newIdx].insert(setIdx);
             availableMask |= (uint64_t(1) << newIdx);
         }
-    }
-
-    void* offset2pointer(size_t offset) {
-        if (offset >= TOTAL_SIZE)
-            return nullptr;
-        return static_cast<void*>(memory + offset);
-    }
-
-    size_t pointer2offset(void* pointer) {
-        auto addr = reinterpret_cast<uint8_t*>(pointer);
-        auto base = reinterpret_cast<uint8_t*>(memory);
-
-        if (addr < base || addr - base >= TOTAL_SIZE)
-            return -1;
-
-        return addr - base;
     }
 
     void print() {

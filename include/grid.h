@@ -40,6 +40,10 @@ class Grid {
             return GridSlice<T, N>(*this, start, end);
         }
 
+        constexpr T* data() {
+            return &grid[0][0][0];
+        }
+
         /// Converts from a world coordinate to the inner coordinate of this grid type.
         /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
         static constexpr glm::ivec3 coord_inner(const glm::ivec3& coord) {

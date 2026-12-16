@@ -20,7 +20,7 @@ World::World(const glm::ivec3& worldCenter) :
     brickResponseCh(Channel<BrickmapResponse>(256)),
     gpuStream(GPUStream(brickRequestCh, brickResponseCh))
 {
-    for (auto [brickCoord, brickPointer] : enumerate3d(brickGrid.slice())) {
+    for (auto [brickCoord, brickPointer] : enumerate3d(gpuStream.brickGrid.slice())) {
         brickPointer = generate_pointer_at(brickCoord);
     }
 
@@ -68,20 +68,21 @@ void World::set_world_center(const glm::ivec3& worldCenter) {
     auto newZeroCoord = centerChunkCoord - CHUNK2WORLD / 2; 
     if (newZeroCoord != zeroCoord) {
         auto diff = newZeroCoord - zeroCoord;
-        auto newBrickGrid = brickGrid;
+        auto newBrickGrid = gpuStream.brickGrid;
         for (auto [brickCoord, brickPointer] : enumerate3d(newBrickGrid.slice())) {
             auto translatedCoord = brickCoord - diff;
             if (in_bounds(translatedCoord, glm::ivec3(0), glm::ivec3(BRICK2WORLD))) {
-                brickPointer = brickGrid[translatedCoord];
+                brickPointer = gpuStream.brickGrid[translatedCoord];
             } else {
                 brickPointer = generate_pointer_at(brickCoord);
             }
         }
 
-        brickGrid = newBrickGrid;
+        gpuStream.brickGrid = newBrickGrid;
         zeroCoord = newZeroCoord;
     }
 }
 
-// void fetch_chunk(glm::ivec3 chunkCoord) {}
-// void updateChunkGrid();
+void World::update() {
+
+}

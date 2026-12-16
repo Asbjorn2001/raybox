@@ -40,7 +40,7 @@ struct ChunkGenerator {
 struct ChunkPool {
     std::list<Chunk> cache;
     ChunkGenerator generator;
-    std::unordered_map<glm::ivec3, std::queue<std::function<void()>>> loadCallbacks;
+    std::unordered_map<glm::ivec3, std::queue<std::function<void()>>, IVec3Hash> loadCallbacks;
     
     Channel<ChunkRequest> chunkRequestCh;
     Channel<ChunkResponse> chunkResponseCh;
