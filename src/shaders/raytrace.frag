@@ -1,26 +1,63 @@
 #version 460
 
+// Outputs
+// layout(location = 0) out vec3 position;
+// layout(location = 1) out vec3 normal;
+// layout(location = 2) out uint voxel;
+out vec4 fragment;
+
+// Camera uniforms
+uniform mat4 inverseVP;
+uniform vec3 cameraPos;
+uniform vec2 screenSize;
+
+// Constants
+uniform uint BITSET_SIZE;
+uniform uint GRID_DIM;
+
 struct Brickmap {
-    int voxel;
+    uint solidMask[BITSET_SIZE];
+    uint voxelPointer;
+    uint lodColor;
 };
 
 layout(std460, binding = 0) buffer brickmapBuffer {
     Brickmap brickmaps[]
 };
 
-layout(std460, binding = 1) buffer brickgridBuffer {
-    BrickPointer brickgrid
+layout(std460, binding = 1) buffer brickGridBuffer {
+    uint brickGrid[]
+};
+
+uint getBrickIndex(uint brickPointer) {
+    return brickPointer >> 8;
 }
 
-// Outputs
-layout(location = 0) out vec3 position;
-layout(location = 1) out vec3 normal;
-layout(location = 2) out uint voxel;
+uint getBrickLod(uint brickPointer) {
+    return brickPointer >> 8;
+}
 
-// Camera uniforms
-uniform mat4 inverseVP;
-uniform vec3 cameraPos;
-uniform vec2 screenSize;
+bool hasGeometry(uint brickPointer) {
+    return brickPointer & 1u
+}
+
+bool isLoaded(uint brickPointer) {
+    return brickPointer & 2u
+}
+
+layout(std460 binding = 2) buffer voxelBuffer {
+    uint voxels[]
+};
+
+uint getVoxel(uint byteIndex) {
+    uint wordIndex = byteIndex >> 2u;          // byteIndex / 4
+    uint bitShift  = (byteIndex & 3u) << 3u;   // (byteIndex % 4) * 8
+    return (voxels[wordIndex] >> bitShift) & 0xFFu;
+}
+
+uint positionToIndex(ivec3 position) {
+    return position.z + GRID_DIM * (position.y + GRID_DIM * position.x);
+}
 
 struct RayData {
     bool hit;

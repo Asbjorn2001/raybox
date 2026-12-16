@@ -5,26 +5,26 @@ Brickmap& World::get_brickmap(const glm::ivec3& brickCoord) {
     return chunk->brickGrid[Chunk::BrickGrid::coord_inner(brickCoord)];
 }
     
-BrickmapPointer World::generate_pointer_at(const glm::ivec3& brickCoord) {
+BrickPointer World::generate_pointer_at(const glm::ivec3& brickCoord) {
     auto& brickmap = get_brickmap(brickCoord);
 
     if (brickmap.has_gemoetry()) {
-        return BrickmapPointer::unloaded(0);
+        return BrickPointer::unloaded(0);
     } else {
-        return BrickmapPointer::empty();
+        return BrickPointer::empty();
     }
 }
 
 World::World(const glm::ivec3& worldCenter) : 
-    brickRequestCh(Channel<BrickmapRequest>(256)),
-    brickResponseCh(Channel<BrickmapResponse>(256)),
-    gpuStream(GPUStream(brickRequestCh, brickResponseCh))
+    brickRequestCh(256),
+    brickResponseCh(256),
+    gpuStream(brickRequestCh, brickResponseCh)
 {
     for (auto [brickCoord, brickPointer] : enumerate3d(gpuStream.brickGrid.slice())) {
         brickPointer = generate_pointer_at(brickCoord);
     }
 
-    std::jthread producer([this] {
+    /* std::jthread producer([this] {
         while (true) {
             if (brickRequestCh.is_closed() || brickResponseCh.is_closed())
                 break;
@@ -39,7 +39,7 @@ World::World(const glm::ivec3& worldCenter) :
                 std::this_thread::yield();
             }
         }
-    });
+    }); */
 }
 
 Voxel World::get(const glm::ivec3& worldCoord) {

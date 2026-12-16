@@ -8,7 +8,7 @@ Voxel Brickmap::get(const glm::ivec3& localCoord) {
     if (!solidMask.test(position))
         return Voxel(0);
 
-    return voxels[pos2idx(position)];
+    return voxels[solidMask.pos2idx(position)];
 }
 
 void Brickmap::set(const glm::ivec3& localCoord, Voxel voxel) {
@@ -16,7 +16,7 @@ void Brickmap::set(const glm::ivec3& localCoord, Voxel voxel) {
 
     int position = coord2index<VOXEL2BRICK>(localCoord);
 
-    auto idx = pos2idx(position);
+    auto idx = solidMask.pos2idx(position);
     voxels.insert(voxels.begin() + idx, voxel);
     solidMask.set(position);
 }
@@ -29,7 +29,7 @@ Voxel Brickmap::remove(const glm::ivec3& localCoord) {
     if (!solidMask.test(position))
         return Voxel(0);
 
-    auto idx = pos2idx(position);
+    auto idx = solidMask.pos2idx(position);
     Voxel voxel = voxels[idx];
     voxels.erase(voxels.begin() + idx);
     solidMask.reset(position);
@@ -39,10 +39,6 @@ Voxel Brickmap::remove(const glm::ivec3& localCoord) {
 
 bool Brickmap::has_gemoetry() {
     return solidMask.any();
-}
-
-size_t Brickmap::pos2idx(size_t bitPos) const {
-    return (solidMask << (N - bitPos)).count();
 }
 
 Brickmap preprocess(const Brickmap& brickmap) {

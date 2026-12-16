@@ -53,10 +53,10 @@ Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
 }
 
 ChunkPool::ChunkPool() : 
-    chunkRequestCh(Channel<ChunkRequest>(256)),
-    chunkResponseCh(Channel<ChunkResponse>(256))
+    chunkRequestCh(256),
+    chunkResponseCh(256)
 {
-    std::jthread producer([this] {
+    /* std::jthread producer([this] {
         while (true) {
             if (chunkRequestCh.is_closed() || chunkResponseCh.is_closed()) break;
 
@@ -69,7 +69,7 @@ ChunkPool::ChunkPool() :
                 std::this_thread::yield();
             }
         }
-    });
+    }); */
 }
 
 void ChunkPool::update() {

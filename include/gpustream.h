@@ -25,7 +25,7 @@ constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
 struct GPUStream {
-    using BrickGrid = Grid<BrickmapPointer, BRICK2WORLD>;
+    using BrickGrid = Grid<BrickPointer, BRICK2WORLD>;
 
     GLuint brickGridBuffer;
     GLuint brickmapBuffer;

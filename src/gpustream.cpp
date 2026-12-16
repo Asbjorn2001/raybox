@@ -12,7 +12,7 @@ GPUStream::GPUStream(
     // glCreateBuffers(1, &feedbackBuffer);
     // glNamedBufferStorage(feedbackBuffer, size, nullptr, readFlags);
     // void* feedbackPtr = glMapNamedBufferRange(feedbackBuffer, 0, size, readFlags);
-
+    
     // Initialize brickmap memory
     for (GLuint i = 0; i < MAX_BRICKMAPS; i++)
         freeSlots.push_back(i);
@@ -58,7 +58,6 @@ GPUStream::GPUStream(
         2,
         voxelBuffer
     );
-
 } 
 
 GLuint GPUStream::allocate() {
@@ -105,7 +104,7 @@ void GPUStream::upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord) {
 
     brickmaps[index] = rawBrickmap;
     gridReference[index] = gridCoord;
-    brickGrid[gridCoord] = BrickmapPointer::loaded(index * sizeof(RawBrickmap));
+    brickGrid[gridCoord] = BrickPointer::loaded(index * sizeof(RawBrickmap));
 }
 
 void GPUStream::update_brickmap(GLuint index, Brickmap& brickmap) {
@@ -143,7 +142,7 @@ void GPUStream::delete_brickmap(GLuint index) {
     auto brickmap = brickmaps[index];
     voxels.free(brickmap.voxelPointer);
     deallocate(index); 
-    brickGrid[gridReference[index]] = BrickmapPointer::unloaded(0);
+    brickGrid[gridReference[index]] = BrickPointer::unloaded(0);
 }
 
 void GPUStream::upload_brickgrid() {

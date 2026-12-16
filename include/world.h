@@ -17,8 +17,8 @@ struct World {
     Channel<BrickmapRequest> brickRequestCh;
     Channel<BrickmapResponse> brickResponseCh;
 
-    ChunkPool chunks;
     GPUStream gpuStream;
+    ChunkPool chunks;
 
     World(const glm::ivec3& worldCenter);
 
@@ -34,6 +34,6 @@ struct World {
     Voxel remove(const glm::ivec3& worldCoord);
 
     private:
-    BrickmapPointer generate_pointer_at(const glm::ivec3& brickCoord);
+    BrickPointer generate_pointer_at(const glm::ivec3& brickCoord);
     Brickmap& get_brickmap(const glm::ivec3& brickCoord);
 };

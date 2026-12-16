@@ -2,15 +2,17 @@
 
 #include "common.h"
 #include "grid.h"
-#include <bitset>
+#include "utils.h"
 
 struct RawBrickmap;
 
 struct Brickmap {
     using VoxelGrid = Grid<Voxel, VOXEL2BRICK>;
-    const static size_t N = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 
-    std::bitset<N> solidMask;
+    const static size_t VOLUME = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
+    const static size_t BITSET_SIZE = Bitset<VOLUME>::BITSET_SIZE;
+
+    Bitset<VOLUME> solidMask;
     std::vector<Voxel> voxels;
     uint32_t lodColor; // Level of Detail color
 
@@ -20,7 +22,7 @@ struct Brickmap {
     Brickmap(GridSlice<Voxel, N> voxels) {
         for (const auto& [pos, voxel] : enumerate3d(voxels)) {
             if (voxel.value != 0) {
-                add(pos, voxel);
+                set(pos, voxel);
             }
         }
     }
@@ -32,31 +34,28 @@ struct Brickmap {
     uint32_t lod_color();
 
     friend Brickmap preprocess(const Brickmap& brickmap);
-
-    private:
-    size_t pos2idx(size_t bitPos) const;
 };
 
 struct RawBrickmap {
-    std::bitset<Brickmap::N> solidMask;
+    Bitset<Brickmap::VOLUME> solidMask;
     uint32_t voxelPointer;
     uint32_t lodColor;
 };
 
 
-struct BrickmapPointer {
+struct BrickPointer {
     uint32_t bits;
 
-    static BrickmapPointer empty() {
-        return BrickmapPointer(0);
+    static BrickPointer empty() {
+        return BrickPointer(0);
     }
 
-    static BrickmapPointer unloaded(uint32_t lod_color) {
-        return BrickmapPointer((lod_color << 8) | 0x1); 
+    static BrickPointer unloaded(uint32_t lod_color) {
+        return BrickPointer((lod_color << 8) | 0x1); 
     }
 
-    static BrickmapPointer loaded(uint32_t pointer) {
-        return BrickmapPointer((pointer << 8) | 0x3);
+    static BrickPointer loaded(uint32_t pointer) {
+        return BrickPointer((pointer << 8) | 0x3);
     }
 
     uint32_t pointer() {

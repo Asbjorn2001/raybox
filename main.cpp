@@ -73,8 +73,7 @@ static const std::vector<GLuint> voxel_indices = {
 };
 
 GLuint generate_vao(
-    const std::vector<glm::vec3>& vertices,
-    const std::vector<GLuint>& indices
+    const std::vector<glm::vec3>& vertices
 ) {
     GLuint vao;
     glGenVertexArrays(1, &vao);
@@ -87,6 +86,15 @@ GLuint generate_vao(
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(glm::vec3), vertices.data(), GL_STATIC_DRAW);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, NULL);
     glEnableVertexAttribArray(0);
+
+    return vao;
+}
+
+GLuint generate_vao(
+    const std::vector<glm::vec3>& vertices,
+    const std::vector<GLuint>& indices
+) {
+    GLuint vao = generate_vao(vertices);
 
     // Generate element buffer
     GLuint ibo;
@@ -123,18 +131,9 @@ struct Camera {
     float fov; // Field of view in radians
 };
 
-const int heightMap[10][10] = 
-{
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+static const std::vector<glm::vec3> screenQuad = {
+    {1.0, 1.0, 1.0}, {-1.0, 1.0, 1.0}, {-1.0, -1.0, 1.0},
+    {1.0, -1.0, 1.0}, {1.0, 1.0, 1.0}, {-1.0, -1.0, 1.0},
 };
 
 struct SceneNode {
@@ -209,15 +208,16 @@ int main() {
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
+    GLuint screenVao = generate_vao(screenQuad);
 
-    GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
-    SceneNode root_node = {};
-    SceneNode voxel_node = SceneNode{.position = {0.0, 0.0, -10.0}, .vao = vao, .index_count = voxel_indices.size() };
-    root_node.children.push_back(&voxel_node);
+    // GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
+    // SceneNode root_node = {};
+    // SceneNode voxel_node = SceneNode{.position = {0.0, 0.0, -10.0}, .vao = vao, .index_count = voxel_indices.size() };
+    // root_node.children.push_back(&voxel_node);
 
     // Compile shaders
-    const std::string vertex_shader_text = file2string("src/shaders/basic.vert");
-    const std::string fragment_shader_text = file2string("src/shaders/basic.frag");
+    const std::string vertex_shader_text = file2string("src/shaders/raytrace.vert");
+    const std::string fragment_shader_text = file2string("src/shaders/raytrace.frag");
     const auto vertex_shader_raw = vertex_shader_text.c_str();
     const auto fragment_shader_raw = fragment_shader_text.c_str();
 
@@ -305,8 +305,8 @@ int main() {
         glUniformMatrix4fv(screenSizeLocation, 1, GL_FALSE, (const GLfloat*)&screenSize); 
 
         glUseProgram(program);
-        // TODO: draw a single square across the screen 
-        glDrawElements(GL_TRIANGLES, 4, GL_UNSIGNED_INT, NULL);
+        glBindVertexArray(screenVao);
+        glDrawArrays(GL_TRIANGLES, 0, screenQuad.size());
 
         /* for(auto node : root_node.children) {
             glm::vec3 axis {1.0, 1.0, 1.0};
