@@ -210,10 +210,9 @@ int main() {
     World world{glm::ivec3(0)};
     GLuint screenVao = generate_vao(screenQuad);
 
-    // GLuint vao = generate_vao(voxel_vertices, voxel_indices, voxel_colors);
-    // SceneNode root_node = {};
-    // SceneNode voxel_node = SceneNode{.position = {0.0, 0.0, -10.0}, .vao = vao, .index_count = voxel_indices.size() };
-    // root_node.children.push_back(&voxel_node);
+    auto brickmap = world.chunks.get({0, 0, 0})->brickmap({0, 0, 0});
+    world.gpuStream.upload_brickmap(brickmap, {0, 0, 0});
+    world.gpuStream.upload_brickgrid();
 
     // Compile shaders
     const std::string vertex_shader_text = file2string("src/shaders/raytrace.vert");
@@ -221,29 +220,39 @@ int main() {
     const auto vertex_shader_raw = vertex_shader_text.c_str();
     const auto fragment_shader_raw = fragment_shader_text.c_str();
 
-    // SetAllocator<10, 2, 8> allocator;
-    // std::cout << allocator.TOTAL_SIZE << "\n";
-    // auto p1 = allocator.malloc(4);
-    // allocator.print();
-    // auto p2 = allocator.malloc(8);
-    // allocator.print();
-    // allocator.free(p1);
-    // allocator.print();
-    // auto p3 = allocator.malloc(2);
-    // allocator.print();
-    // auto p4 = allocator.malloc(4);
-    // allocator.print();
-    // allocator.free(p2);
-    // allocator.print();
-
+    // Compile vertex shader
     const GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(vertex_shader, 1, &vertex_shader_raw, NULL);
     glCompileShader(vertex_shader);
+    GLint isCompiled = 0;
+    glGetShaderiv(vertex_shader, GL_COMPILE_STATUS, &isCompiled);
+    if (isCompiled == GL_FALSE) {
+        GLint maxLength = 0;
+        glGetShaderiv(vertex_shader, GL_INFO_LOG_LENGTH, &maxLength);
+
+        std::vector<GLchar> errorLog(maxLength);
+        glGetShaderInfoLog(vertex_shader, maxLength, &maxLength, &errorLog[0]);
+        std::cerr << errorLog.data() << std::endl;
+        return EXIT_FAILURE;
+    }
  
+    // Compile fragment shader
     const GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
     glShaderSource(fragment_shader, 1, &fragment_shader_raw, NULL);
     glCompileShader(fragment_shader);
+    isCompiled = 0;
+    glGetShaderiv(fragment_shader, GL_COMPILE_STATUS, &isCompiled);
+    if (isCompiled == GL_FALSE) {
+        GLint maxLength = 0;
+        glGetShaderiv(fragment_shader, GL_INFO_LOG_LENGTH, &maxLength);
+
+        std::vector<GLchar> errorLog(maxLength);
+        glGetShaderInfoLog(fragment_shader, maxLength, &maxLength, &errorLog[0]);
+        std::cerr << errorLog.data() << std::endl;
+        return EXIT_FAILURE;
+    }
  
+    // Create program
     const GLuint program = glCreateProgram();
     glAttachShader(program, vertex_shader);
     glAttachShader(program, fragment_shader);
@@ -253,6 +262,14 @@ int main() {
     const GLint inverseVPLocation = glGetUniformLocation(program, "inverseVP");
     const GLint cameraPosLocation = glGetUniformLocation(program, "cameraPos");
     const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
+
+    const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
+    const GLint brickDimLocation = glGetUniformLocation(program, "BRICK_DIM");
+    const GLint bitsetSizeLocation = glGetUniformLocation(program, "BITSET_SIZE");
+
+    glUniform1i(gridDimLocation, BRICK2WORLD);
+    glUniform1i(brickDimLocation, VOXEL2BRICK);
+    glUniform1i(bitsetSizeLocation, Brickmap::BITSET_SIZE);
 
     while (!glfwWindowShouldClose(window)) {
         double time = glfwGetTime();
@@ -267,10 +284,15 @@ int main() {
         glClear(GL_COLOR_BUFFER_BIT);
 
         float yaw = 0.0;
+        float pitch = 0.0;
         if (keydown[GLFW_KEY_RIGHT])
             yaw -= 0.1; 
         if (keydown[GLFW_KEY_LEFT])
             yaw += 0.1;
+        if (keydown[GLFW_KEY_DOWN])
+            pitch -= 0.1;
+        if (keydown[GLFW_KEY_UP])
+            pitch += 0.1;
 
         float forward = 0.0; float right = 0.0;
         if (keydown[GLFW_KEY_W])
@@ -293,7 +315,7 @@ int main() {
         glm::vec3 r = glm::cross(camera.up, g);
         glm::vec3 delta_p = g * forward + r * right;
 
-        player.rotate(0.0, yaw);
+        player.rotate(pitch, yaw);
         player.move(delta_p);
 
         glm::mat4 v = glm::lookAt(camera.position, camera.look_at, camera.up);

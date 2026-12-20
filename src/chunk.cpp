@@ -8,7 +8,7 @@ Brickmap& Chunk::brickmap(const glm::ivec3& brickCoord) {
 Chunk::Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : coord(chunkCoord) {
     for (auto [brickCoord, brickmap] : enumerate3d(brickGrid.slice())) {
         auto base = brickCoord * VOXEL2BRICK;
-        brickmap = Brickmap(voxels.slice(base, base + VOXEL2BRICK));
+        brickmap = Brickmap(voxels.slice(base, base + VOXEL2BRICK - 1));
     }
 }
 

@@ -28,12 +28,12 @@ struct SetAllocator {
 
     BuddyNode* sets[Sets];
     std::unordered_set<size_t> largestTable[MAX_DEPTH + 1];
-    uint64_t availableMask;
+    uint64_t availableMask{0};
 
     SetAllocator() {
         for (int setIdx = 0; setIdx < Sets; setIdx++) {
             sets[setIdx] = nullptr;
-            this->largestTable[MAX_DEPTH - 1].insert(setIdx);
+            largestTable[MAX_DEPTH - 1].insert(setIdx);
         }
         availableMask |= uint64_t(1) << (MAX_DEPTH - 1);
     }

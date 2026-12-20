@@ -2,7 +2,11 @@
 
 #include "common.h"
 
-bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h);
+/// Inclusive bounds check
+inline bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
+    return (v.x >= l.x && v.y >= l.y && v.z >= l.z &&
+            v.x <= h.x && v.y <= h.y && v.z <= h.z);
+}
 
 template<size_t N>
 inline size_t coord2index(const glm::ivec3& coord) {
@@ -19,7 +23,7 @@ template<size_t N>
 struct Bitset {
     const static size_t BITSET_SIZE = (N + 31) / 32;
 
-    uint32_t bits[BITSET_SIZE];
+    uint32_t bits[BITSET_SIZE] = {};
 
     bool test(size_t bitPos) const {
         assert(bitPos < N);

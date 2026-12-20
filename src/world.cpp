@@ -71,7 +71,7 @@ void World::set_world_center(const glm::ivec3& worldCenter) {
         auto newBrickGrid = gpuStream.brickGrid;
         for (auto [brickCoord, brickPointer] : enumerate3d(newBrickGrid.slice())) {
             auto translatedCoord = brickCoord - diff;
-            if (in_bounds(translatedCoord, glm::ivec3(0), glm::ivec3(BRICK2WORLD))) {
+            if (in_bounds(translatedCoord, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
                 brickPointer = gpuStream.brickGrid[translatedCoord];
             } else {
                 brickPointer = generate_pointer_at(brickCoord);

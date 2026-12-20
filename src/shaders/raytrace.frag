@@ -1,4 +1,4 @@
-#version 460
+#version 460 core
 
 // Outputs
 // layout(location = 0) out vec3 position;
@@ -14,20 +14,29 @@ uniform vec2 screenSize;
 // Constants
 uniform uint BITSET_SIZE;
 uniform uint GRID_DIM;
+uniform uint BRICK_DIM;
 
 struct Brickmap {
-    uint solidMask[BITSET_SIZE];
+    uint solidMask[512];
     uint voxelPointer;
     uint lodColor;
 };
 
-layout(std460, binding = 0) buffer brickmapBuffer {
-    Brickmap brickmaps[]
+layout(std430, binding = 0) buffer brickmapBuffer {
+    Brickmap brickmaps[];
 };
 
-layout(std460, binding = 1) buffer brickGridBuffer {
-    uint brickGrid[]
+layout(std430, binding = 1) buffer brickGridBuffer {
+    uint brickGrid[];
 };
+
+layout(std430, binding = 2) buffer voxelBuffer {
+    uint voxels[];
+};
+
+uint positionToIndex(vec3 position, uint dim) {
+    return uint(position.z + dim * (position.y + dim * position.x));
+}
 
 uint getBrickIndex(uint brickPointer) {
     return brickPointer >> 8;
@@ -38,16 +47,12 @@ uint getBrickLod(uint brickPointer) {
 }
 
 bool hasGeometry(uint brickPointer) {
-    return brickPointer & 1u
+    return (brickPointer & 1u) != 0;
 }
 
 bool isLoaded(uint brickPointer) {
-    return brickPointer & 2u
+    return (brickPointer & 2u) != 0;
 }
-
-layout(std460 binding = 2) buffer voxelBuffer {
-    uint voxels[]
-};
 
 uint getVoxel(uint byteIndex) {
     uint wordIndex = byteIndex >> 2u;          // byteIndex / 4
@@ -55,34 +60,34 @@ uint getVoxel(uint byteIndex) {
     return (voxels[wordIndex] >> bitShift) & 0xFFu;
 }
 
-uint positionToIndex(ivec3 position) {
-    return position.z + GRID_DIM * (position.y + GRID_DIM * position.x);
+bool isSolid(Brickmap brickmap, vec3 voxelCoord) {
+    uint bitPos = positionToIndex(voxelCoord, BRICK_DIM);
+    return (brickmap.solidMask[bitPos / 32u] & (1u << (bitPos % 32))) != 0;
 }
 
 struct RayData {
     bool hit;
     vec3 hitPos;
+    vec3 gridCoord;
     vec3 normal;
-    uint voxel;
 };
 
-// Trace ray through the world using origin and direction
-RayData traceRay(vec3 rayOrigin, vec3 rayDir, uint maxSteps, bool ignoreTransparent) {
+RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
     vec3 step = sign(rayDir);
-    vec3 voxelPos = floor(rayOrigin);
+    vec3 voxelCoord = floor(rayOrigin);
     vec3 tDelta = abs(1.0 / rayDir);
     vec3 tMax;
     for (int i = 0; i < 3; i++) {
         if (rayDir[i] < 0) {
-            tMax[i] = (rayOrigin[i] - voxelPos[i]) * tDelta[i];
+            tMax[i] = (rayOrigin[i] - voxelCoord[i]) * tDelta[i];
         } else {
-            tMax[i] = (voxelPos[i] + 1 - rayOrigin[i]) * tDelta[i];
+            tMax[i] = (voxelCoord[i] + 1 - rayOrigin[i]) * tDelta[i];
         }
     }
-    for (int i = 0; i < maxSteps; i++) {
-        uint voxel = positionToVoxel(voxelPos);
-        if (voxel != 0 && !(ignoreTransparent && voxel == 9)) { // 9 is water
-            float epsilon = 0.0001;
+
+    float epsilon = 0.00001;
+    while (true) {
+        if (isSolid(brickmap, ivec3(voxelCoord))) {
             tMax -= tDelta;
             vec3 hitPos = rayOrigin;
             vec3 normal = vec3(0.0);
@@ -97,35 +102,101 @@ RayData traceRay(vec3 rayOrigin, vec3 rayDir, uint maxSteps, bool ignoreTranspar
                 hitPos += rayDir * tMax.z + normal * epsilon;
             }
 
-            RayData data = {true, hitPos, normal, voxel};
+            RayData data = {true, hitPos, voxelCoord, normal};
             return data;
         }
 
         // Move to the next voxel in the direction of the smallest distance
         if (tMax.x < tMax.y && tMax.x < tMax.z) {
             tMax.x += tDelta.x; // Move along X
-            voxelPos.x += step.x;
+            voxelCoord.x += step.x;
         } else if (tMax.y < tMax.z) {
             tMax.y += tDelta.y; // Move along Y
-            voxelPos.y += step.y;
+            voxelCoord.y += step.y;
         } else {
             tMax.z += tDelta.z; // Move along Z
-            voxelPos.z += step.z;
+            voxelCoord.z += step.z;
         }
 
-        if (voxelPos.x < 0 || voxelPos.x >= worldLen ||
-            voxelPos.y < 0 || voxelPos.y >= worldLen ||
-            voxelPos.z < 0 || voxelPos.z >= worldLen) {
+        if (voxelCoord.x < 0 || voxelCoord.x >= BRICK_DIM ||
+            voxelCoord.y < 0 || voxelCoord.y >= BRICK_DIM ||
+            voxelCoord.z < 0 || voxelCoord.z >= BRICK_DIM) {
             break;
         }
     }
 
-    RayData data = {false, vec3(0.0), vec3(0.0), 0};
+    RayData data = {false, vec3(0.0), vec3(0.0), vec3(0.0)};
     return data;
 }
 
+RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir) {
+    vec3 step = sign(rayDir);
+    vec3 brickCoord = floor(rayOrigin);
+    vec3 tDelta = abs(1.0 / rayDir);
+    vec3 tMax;
+    for (int i = 0; i < 3; i++) {
+        if (rayDir[i] < 0) {
+            tMax[i] = (rayOrigin[i] - brickCoord[i]) * tDelta[i];
+        } else {
+            tMax[i] = (brickCoord[i] + 1 - rayOrigin[i]) * tDelta[i];
+        }
+    }
+
+    float epsilon = 0.00001;
+    while (true) {
+        uint brickPointer = brickGrid[positionToIndex(brickCoord, GRID_DIM)];
+        bool loaded = isLoaded(brickPointer);
+        if (hasGeometry(brickPointer) || !loaded) {
+            tMax -= tDelta;
+            vec3 hitPos = rayOrigin;
+            vec3 normal = vec3(0.0);
+            if (tMax.x >= tMax.y && tMax.x >= tMax.z) {
+                normal = vec3(-step.x, 0.0, 0.0); // X-axis normal
+                hitPos += rayDir * tMax.x;
+            } else if (tMax.y >= tMax.z) {
+                normal = vec3(0.0, -step.y, 0.0); // X-axis normal
+                hitPos += rayDir * tMax.y;
+            } else {
+                normal = vec3(0.0, 0.0, -step.z); // X-axis normal
+                hitPos += rayDir * tMax.z;
+            }
+            if (!loaded) {
+                return RayData(true, hitPos + normal * epsilon, brickCoord, normal);
+            }
+
+            vec3 voxelOrigin = (hitPos - brickCoord) * BRICK_DIM;
+            Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
+            RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap);
+            if (data.hit) {
+                return data;
+            }
+        }
+
+        // Move to the next brickmap in the direction of the smallest distance
+        if (tMax.x < tMax.y && tMax.x < tMax.z) {
+            tMax.x += tDelta.x; // Move along X
+            brickCoord.x += step.x;
+        } else if (tMax.y < tMax.z) {
+            tMax.y += tDelta.y; // Move along Y
+            brickCoord.y += step.y;
+        } else {
+            tMax.z += tDelta.z; // Move along Z
+            brickCoord.z += step.z;
+        }
+
+        if (brickCoord.x < 0 || brickCoord.x >= GRID_DIM ||
+            brickCoord.y < 0 || brickCoord.y >= GRID_DIM ||
+            brickCoord.z < 0 || brickCoord.z >= GRID_DIM) {
+            break;
+        }
+    }
+
+    return RayData(false, vec3(0.0), vec3(0.0), vec3(0.0));
+}
+
 void main() {
-    vec3 rayOrigin = cameraPos;
+    // Convert camera position to the brick coordinate system.
+    vec3 rayOrigin = cameraPos / BRICK_DIM;
 
     // Convert screen-space to Normalized Device Coordinates (NDC)
     vec2 ndc = (gl_FragCoord.xy / screenSize) * 2.0 - 1.0; // Map to range [-1, 1]
@@ -139,15 +210,11 @@ void main() {
 
     vec3 rayDir = normalize(worldPos.xyz);
 
-    RayData cameraRay = traceRay(rayOrigin, rayDir, 512, false);
+    RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir);
     if (cameraRay.hit) {
-        position = cameraRay.hitPos;
-        normal = cameraRay.normal;
-        voxel = cameraRay.voxel;
+        fragment = vec4(1.0);
     } else {
-        position = vec3(0.0);
-        normal = vec3(0.0);
-        voxel = 0;
+        fragment = vec4(0.0);
     }
 }
 

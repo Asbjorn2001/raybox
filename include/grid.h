@@ -21,22 +21,16 @@ class Grid {
         constexpr size_t dim() { return N; }
 
         constexpr T& operator[](const glm::ivec3& coord) noexcept {
-            assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
+            assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
             return grid[coord.x][coord.y][coord.z];
         }
 
         constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
-            assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
+            assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
             return grid[coord.x][coord.y][coord.z];
         }
 
-        constexpr bool in_bounds(const glm::ivec3& coord) const {
-            return coord.x >= 0 && static_cast<std::size_t>(coord.x) < N &&
-                coord.y >= 0 && static_cast<std::size_t>(coord.y) < N &&
-                coord.z >= 0 && static_cast<std::size_t>(coord.z) < N;
-        }
-
-        constexpr GridSlice<T, N> slice(glm::ivec3 start = {0, 0, 0}, glm::ivec3 end = {N, N, N}) {
+        constexpr GridSlice<T, N> slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
             return GridSlice<T, N>(*this, start, end);
         }
 
@@ -97,8 +91,8 @@ class GridSlice {
     public:
     GridSlice(G& grid, glm::ivec3 start, glm::ivec3 end) 
         : grid(grid), s(start), e(end) {
-            assert((in_bounds(start, glm::ivec3{0, 0, 0}, glm::ivec3{N, N, N}) &&
-                    in_bounds(end, start, glm::ivec3{N, N, N})) &&
+            assert((in_bounds(start, glm::ivec3{0}, glm::ivec3{N}) &&
+                    in_bounds(end, start, glm::ivec3{N})) &&
                     "Invalid start and end coords for grid slice");
         }
 
@@ -118,7 +112,7 @@ class GridSlice {
         // Prefix increment
         Iterator& operator++() { 
             coord.z++;
-            if (coord.z >=  end.z) {
+            if (coord.z >= end.z) {
                 coord.z = start.z;
                 coord.y++;
                 if (coord.y >= end.y) {

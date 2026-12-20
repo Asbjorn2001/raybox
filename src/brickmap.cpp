@@ -1,7 +1,7 @@
 #include "brickmap.h"
 
 Voxel Brickmap::get(const glm::ivec3& localCoord) {
-    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK}));
+    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
 
     int position = coord2index<VOXEL2BRICK>(localCoord);
 
@@ -12,7 +12,7 @@ Voxel Brickmap::get(const glm::ivec3& localCoord) {
 }
 
 void Brickmap::set(const glm::ivec3& localCoord, Voxel voxel) {
-    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK}));
+    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
 
     int position = coord2index<VOXEL2BRICK>(localCoord);
 
@@ -22,7 +22,7 @@ void Brickmap::set(const glm::ivec3& localCoord, Voxel voxel) {
 }
 
 Voxel Brickmap::remove(const glm::ivec3& localCoord) {
-    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK}));
+    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
 
     int position = coord2index<VOXEL2BRICK>(localCoord);
 
