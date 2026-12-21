@@ -29,9 +29,21 @@ World::World(const glm::ivec3& worldCenter) :
     brickBaseCoord = chunkBaseCoord * BRICK2CHUNK;
     voxelBaseCoord = brickBaseCoord * VOXEL2BRICK;
 
+    // Generate chunks
     for (auto [localBrickCoord, brickPointer] : enumerate3d(gpuStream.brickGrid.slice())) {
         brickPointer = generate_pointer_at(localBrickCoord + brickBaseCoord);
     }
+
+    // Load unloaded brickmaps to GPU
+    for (auto [localBrickCoord, brickPointer] : enumerate3d(gpuStream.brickGrid.slice())) {
+        if (brickPointer.has_gemoetry() && !brickPointer.is_loaded() ) {
+            auto& brickmap = get_brickmap(localBrickCoord + brickBaseCoord);
+            gpuStream.upload_brickmap(brickmap, localBrickCoord);
+        }
+    }
+
+    // Upload brickgrid to GPU
+    gpuStream.upload_brickgrid();
 
     /* std::jthread producer([this] {
         while (true) {

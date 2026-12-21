@@ -44,7 +44,10 @@ Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
 
     for (int x = 0; x < VOXEL2CHUNK; x++) {
         for (int z = 0; z < VOXEL2CHUNK; z++) {
-            voxels[{x, 0, z}] = Voxel(1);
+            const int r = std::rand() % 2;
+            for (int y = 0; y < r; y++) {
+                voxels[{x, y, z}] = Voxel(1);
+            }
         }
     }
 

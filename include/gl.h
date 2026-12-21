@@ -23,6 +23,11 @@ GLuint generate_vao(
     const std::vector<glm::vec3>& colors
 ); 
 
+static const std::vector<glm::vec3> screenQuad = {
+    {1.0, 1.0, 1.0}, {-1.0, 1.0, 1.0}, {-1.0, -1.0, 1.0},
+    {1.0, -1.0, 1.0}, {1.0, 1.0, 1.0}, {-1.0, -1.0, 1.0},
+};
+
 static const std::vector<glm::vec3> voxel_vertices = {
     {-0.5, -0.5, -0.5},
     {-0.5, -0.5, 0.5},

@@ -165,12 +165,12 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 return RayData(true, hitPos, brickCoord, normal);
             }
 
-            // vec3 voxelOrigin = (hitPos - brickCoord) * BRICK_DIM;
-            // Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
-            // RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap, 64);
-            // if (data.hit) {
-            //     return data;
-            // }
+            vec3 voxelOrigin = (hitPos - brickCoord) * BRICK_DIM;
+            Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
+            RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap, 128);
+            if (data.hit) {
+                return data;
+            }
         }
 
         // Move to the next brickmap in the direction of the smallest distance

@@ -31,11 +31,6 @@ struct Camera {
     float fov; // Field of view in radians
 };
 
-static const std::vector<glm::vec3> screenQuad = {
-    {1.0, 1.0, 1.0}, {-1.0, 1.0, 1.0}, {-1.0, -1.0, 1.0},
-    {1.0, -1.0, 1.0}, {1.0, 1.0, 1.0}, {-1.0, -1.0, 1.0},
-};
-
 struct SceneNode {
     glm::vec3 position;
     GLuint vao;
@@ -58,7 +53,8 @@ struct Player {
 
     void rotate(float d_pitch=0.0, float d_yaw=0.0) {
         yaw += d_yaw;
-        pitch += d_pitch;
+        float halfPi = 3.14 / 2;
+        pitch = std::clamp(pitch + d_pitch, -halfPi, halfPi);
     };
 
     void move(glm::vec3 dp) {
@@ -91,17 +87,14 @@ int main() {
         return EXIT_FAILURE;
     }
 
-    // glCullFace(GL_BACK);
-    // glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glEnable(GL_CULL_FACE);
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
-    GLuint screenVao = generate_vao(screenQuad);
-
-    // auto brickmap = world.chunks.get({0, 0, 0})->brickmap({0, 0, 0});
-    // world.gpuStream.upload_brickmap(brickmap, {0, 0, 0});
-    world.gpuStream.upload_brickgrid();
     print(world.gpuStream.brickGrid);
+
+    GLuint screenVao = generate_vao(screenQuad);
 
     // Fetch shader text
     const std::string vertexShaderText = file2string("src/shaders/raytrace.vert");
