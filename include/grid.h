@@ -3,6 +3,7 @@
 #include "utils.h"
 #include <tuple>
 #include <utility>
+#include <iomanip>
 
 template<typename T, size_t N>
 class GridSlice;
@@ -17,8 +18,6 @@ class Grid {
         static const int AXIS = N; // Length of an axis
         static const int PLANE = N * N; // Area of a plane
         static const int VOLUME = N * N * N; // Total volume
-
-        constexpr size_t dim() { return N; }
 
         constexpr T& operator[](const glm::ivec3& coord) noexcept {
             assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
@@ -62,7 +61,35 @@ class Grid {
         static constexpr glm::ivec3 coord_lower(const glm::ivec3& coord) {
             return coord * AXIS; 
         }
+
 };
+
+template<typename T, size_t N>
+requires Streamable<T>
+void print(const Grid<T, N>& grid) {
+    const int indexWidth = std::to_string(N - 1).size();
+    constexpr int cellWidth = 3;
+
+    for (int x = 0; x < N; x++) {
+        std::cout << "\nSlice x = " << x << "\n";
+
+        std::cout << std::setw(indexWidth + 6) << "z ->";
+
+        for (int z = 0; z < N; z++)
+            std::cout << std::setw(cellWidth) << z;
+
+        std::cout << "\n";
+
+        for (int y = 0; y < N; y++) {
+            std::cout << "y = " << std::setw(indexWidth) << y << " |";
+
+            for (int z = 0; z < N; z++)
+                std::cout << std::setw(cellWidth) << grid[{x, y, z}];
+
+            std::cout << "\n";
+        }
+    }
+}
 
 template<typename T, size_t N, size_t M>
 Grid<T, M> subgrid(const Grid<T, N>& grid, glm::ivec3 startCoord) {

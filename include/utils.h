@@ -24,6 +24,11 @@ inline glm::ivec3 index2coord(size_t index) {
     };
 }
 
+template<typename T>
+concept Streamable = requires(std::ostream& os, const T& value) {
+    { os << value } -> std::same_as<std::ostream&>;
+};
+
 struct IVec3Hash {
     size_t operator()(const glm::ivec3& v) const noexcept {
         return static_cast<size_t>(v.x * 73856093) ^ static_cast<size_t>(v.y * 19349663) ^ static_cast<size_t>(v.z * 83492791);

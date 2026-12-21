@@ -101,6 +101,7 @@ int main() {
 
     auto brickmap = world.chunks.get({0, 0, 0})->brickmap({0, 0, 0});
     world.gpuStream.upload_brickmap(brickmap, {0, 0, 0});
+    print(world.gpuStream.brickGrid);
     world.gpuStream.upload_brickgrid();
 
     // Compile shaders
@@ -167,10 +168,10 @@ int main() {
 
         auto g = -view_dir;
         glm::vec3 r = glm::cross(camera.up, g);
-        glm::vec3 delta_p = g * forward + r * right;
+        glm::vec3 dp = g * forward + r * right;
 
         player.rotate(pitch, yaw);
-        player.move(delta_p);
+        player.move(dp);
 
         glm::mat4 v = glm::lookAt(camera.position, camera.look_at, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);

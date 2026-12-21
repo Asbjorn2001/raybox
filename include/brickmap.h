@@ -79,4 +79,15 @@ struct BrickPointer {
         return bits & 0x2;
     }
 
+    friend std::ostream& operator<<(std::ostream& os, BrickPointer brickPointer) {
+        bool hasGeometry = brickPointer.has_gemoetry();
+        bool isLoaded = brickPointer.is_loaded();
+        if (isLoaded && hasGeometry) {
+            return os << "L"; // Loaded and geometry
+        } else if (hasGeometry) {
+            return os << "U"; // Unloaded with geometry
+        } else {
+            return os << "E"; // Empty
+        }
+    }
 };
