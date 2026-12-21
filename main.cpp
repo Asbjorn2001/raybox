@@ -73,12 +73,11 @@ int main() {
         return EXIT_FAILURE;
     }
 
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     GLFWwindow* window = glfwCreateWindow(640, 480, "My Title", NULL, NULL);
-    if (!window)
-    {
+    if (!window) {
         // Window or OpenGL context creation failed
         std::cerr << "Window initialization failed\n";
         return EXIT_FAILURE;
@@ -92,19 +91,19 @@ int main() {
         return EXIT_FAILURE;
     }
 
-    glCullFace(GL_BACK);
-    glEnable(GL_CULL_FACE);
+    // glCullFace(GL_BACK);
+    // glEnable(GL_CULL_FACE);
 
-    Player player = { glm::vec3{2.0}, 0.0, 0.0 };
+    Player player = { glm::vec3{0.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
     GLuint screenVao = generate_vao(screenQuad);
 
-    auto brickmap = world.chunks.get({0, 0, 0})->brickmap({0, 0, 0});
-    world.gpuStream.upload_brickmap(brickmap, {0, 0, 0});
-    print(world.gpuStream.brickGrid);
+    // auto brickmap = world.chunks.get({0, 0, 0})->brickmap({0, 0, 0});
+    // world.gpuStream.upload_brickmap(brickmap, {0, 0, 0});
     world.gpuStream.upload_brickgrid();
+    print(world.gpuStream.brickGrid);
 
-    // Compile shaders
+    // Fetch shader text
     const std::string vertexShaderText = file2string("src/shaders/raytrace.vert");
     const std::string fragmentShaderText = file2string("src/shaders/raytrace.frag");
 
@@ -113,18 +112,16 @@ int main() {
     if (!programResult) return EXIT_FAILURE;
     GLuint program = *programResult;
 
-    // const GLint mvp_location = glGetUniformLocation(program, "mvp");
+    // Use program and set uniforms
+    glUseProgram(program);
+
     const GLint inverseVPLocation = glGetUniformLocation(program, "inverseVP");
     const GLint cameraPosLocation = glGetUniformLocation(program, "cameraPos");
     const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
 
-    const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
-    const GLint brickDimLocation = glGetUniformLocation(program, "BRICK_DIM");
-    const GLint bitsetSizeLocation = glGetUniformLocation(program, "BITSET_SIZE");
-
-    glUniform1i(gridDimLocation, BRICK2WORLD);
-    glUniform1i(brickDimLocation, VOXEL2BRICK);
-    glUniform1i(bitsetSizeLocation, Brickmap::BITSET_SIZE);
+    // const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
+    // const GLint brickDimLocation = glGetUniformLocation(program, "BRICK_DIM");
+    // const GLint bitsetSizeLocation = glGetUniformLocation(program, "BITSET_SIZE");
 
     while (!glfwWindowShouldClose(window)) {
         double time = glfwGetTime();
@@ -149,7 +146,7 @@ int main() {
         if (keydown[GLFW_KEY_UP])
             pitch += 0.1;
 
-        float forward = 0.0; float right = 0.0;
+        float forward = 0.0; float right = 0.0; float up = 0.0;
         if (keydown[GLFW_KEY_W])
             forward -= 0.1;
         if (keydown[GLFW_KEY_S])
@@ -158,6 +155,10 @@ int main() {
             right -= 0.1;
         if (keydown[GLFW_KEY_D])
             right += 0.1;
+        if (keydown[GLFW_KEY_SPACE])
+            up += 0.1;
+        if (keydown[GLFW_KEY_LEFT_SHIFT])
+            up -= 0.1;
 
         auto view_dir = player.view_dir();
         Camera camera = {
@@ -168,7 +169,7 @@ int main() {
 
         auto g = -view_dir;
         glm::vec3 r = glm::cross(camera.up, g);
-        glm::vec3 dp = g * forward + r * right;
+        glm::vec3 dp = g * forward + r * right + camera.up * up;
 
         player.rotate(pitch, yaw);
         player.move(dp);
@@ -176,29 +177,20 @@ int main() {
         glm::mat4 v = glm::lookAt(camera.position, camera.look_at, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);
+        glm::vec3 localCameraPos = camera.position - glm::vec3(world.voxelBaseCoord);
+        std::cout << std::format("local camera position: {}, {}, {}\n", localCameraPos.x, localCameraPos.y, localCameraPos.z);
 
         glUniformMatrix4fv(inverseVPLocation, 1, GL_FALSE, (const GLfloat*)&inverseVP); 
-        glUniformMatrix4fv(cameraPosLocation, 1, GL_FALSE, (const GLfloat*)&camera.position); 
-        glUniformMatrix4fv(screenSizeLocation, 1, GL_FALSE, (const GLfloat*)&screenSize); 
+        glUniform3fv(cameraPosLocation, 1, (const GLfloat*)&localCameraPos); 
+        glUniform2fv(screenSizeLocation, 1, (const GLfloat*)&screenSize); 
 
-        glUseProgram(program);
+        // Set constants
+        // glUniform1i(gridDimLocation, BRICK2WORLD);
+        // glUniform1i(brickDimLocation, VOXEL2BRICK);
+        // glUniform1i(bitsetSizeLocation, Brickmap::BITSET_SIZE);
+
         glBindVertexArray(screenVao);
         glDrawArrays(GL_TRIANGLES, 0, screenQuad.size());
-
-        /* for(auto node : root_node.children) {
-            glm::vec3 axis {1.0, 1.0, 1.0};
-            glm::mat4 r = glm::rotate({1}, (float)time, axis);
-            glm::mat4 t = glm::translate({1}, node->position);
-            glm::mat4 m = t * r;
-
-            glm::mat4 mvp = p * v * m;
-
-
-            glUseProgram(program);
-            glUniformMatrix4fv(mvp_location, 1, GL_FALSE, (const GLfloat*)&mvp);
-            glBindVertexArray(node->vao);
-            glDrawElements(GL_TRIANGLES, node->index_count, GL_UNSIGNED_INT, NULL);
-        } */
 
         glfwSwapBuffers(window);
         glfwPollEvents();

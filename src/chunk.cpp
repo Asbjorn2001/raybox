@@ -1,11 +1,6 @@
 #include "chunk.h"
 
-Brickmap& Chunk::brickmap(const glm::ivec3& brickCoord) {
-    assert(in_bounds(brickCoord, glm::ivec3{0}, glm::ivec3{BRICK2CHUNK}));
-    return brickGrid[brickCoord];
-}
-
-Chunk::Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : coord(chunkCoord) {
+Chunk::Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : chunkCoord(chunkCoord) {
     for (auto [brickCoord, brickmap] : enumerate3d(brickGrid.slice())) {
         auto base = brickCoord * VOXEL2BRICK;
         brickmap = Brickmap(voxels.slice(base, base + VOXEL2BRICK));
@@ -13,29 +8,29 @@ Chunk::Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : coord(chunkCoord
 }
 
 Voxel Chunk::get(const glm::ivec3& localCoord) {
-    auto brickCoord = Brickmap::VoxelGrid::coord_upper(localCoord);
-    auto voxelCoord = Brickmap::VoxelGrid::coord_inner(localCoord);
+    auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
+    auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
     auto brickmap = brickGrid[brickCoord];
     return brickmap.get(voxelCoord);
 }
 
 void Chunk::set(const glm::ivec3& localCoord, Voxel voxel) {
-    auto brickCoord = Brickmap::VoxelGrid::coord_upper(localCoord);
-    auto voxelCoord = Brickmap::VoxelGrid::coord_inner(localCoord);
+    auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
+    auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
     auto brickmap = brickGrid[brickCoord];
     brickmap.set(voxelCoord, voxel);
 }
 
 Voxel Chunk::remove(const glm::ivec3& localCoord) {
-    auto brickCoord = Brickmap::VoxelGrid::coord_upper(localCoord);
-    auto voxelCoord = Brickmap::VoxelGrid::coord_inner(localCoord);
+    auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
+    auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
     auto brickmap = brickGrid[brickCoord];
     return brickmap.remove(voxelCoord);
 }
 
-bool Chunk::has_gemoetry() {
+bool Chunk::has_geometry() {
     for (auto& brickmap : brickGrid.slice()){
-        if (brickmap.has_gemoetry())
+        if (brickmap.has_geometry())
             return true;
     }
     return false;
@@ -43,6 +38,10 @@ bool Chunk::has_gemoetry() {
 
 Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
     Chunk::VoxelGrid voxels;
+    // std::cout << chunkCoord.y << std::endl;
+    if (chunkCoord.y != 0)
+        return Chunk(chunkCoord, voxels);
+
     for (int x = 0; x < VOXEL2CHUNK; x++) {
         for (int z = 0; z < VOXEL2CHUNK; z++) {
             voxels[{x, 0, z}] = Voxel(1);
@@ -86,7 +85,7 @@ Chunk* ChunkPool::get(const glm::ivec3& chunkCoord) {
     auto it = std::find_if(
         cache.rbegin(),
         cache.rend(),
-        [&chunkCoord](const Chunk& c) { return c.coord == chunkCoord; }
+        [&chunkCoord](const Chunk& c) { return c.chunkCoord == chunkCoord; }
     );
 
     // Cache hit, move to front

@@ -37,7 +37,7 @@ Voxel Brickmap::remove(const glm::ivec3& localCoord) {
     return voxel;
 }
 
-bool Brickmap::has_gemoetry() {
+bool Brickmap::has_geometry() {
     return solidMask.any();
 }
 

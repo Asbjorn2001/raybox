@@ -30,7 +30,7 @@ struct Brickmap {
     Voxel get(const glm::ivec3& localCoord);
     void set(const glm::ivec3& localCoord, Voxel voxel);
     Voxel remove(const glm::ivec3& localCoord);
-    bool has_gemoetry();
+    bool has_geometry();
     uint32_t lod_color();
 
     friend Brickmap preprocess(const Brickmap& brickmap);
@@ -64,7 +64,7 @@ struct BrickPointer {
     }
 
     uint32_t lod_color() {
-        return pointer(); 
+        return bits >> 8;
     }
 
     uint8_t flags() {

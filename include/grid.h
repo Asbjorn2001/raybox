@@ -39,17 +39,17 @@ class Grid {
 
         /// Converts from a world coordinate to the inner coordinate of this grid type.
         /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
-        static constexpr glm::ivec3 coord_inner(const glm::ivec3& coord) {
+        static constexpr glm::ivec3 inner(const glm::ivec3& coord) {
             auto inner = coord % AXIS;
-            inner.x = inner.x < 0 ? AXIS - inner.x : inner.x;
-            inner.y = inner.y < 0 ? AXIS - inner.y : inner.y;
-            inner.z = inner.z < 0 ? AXIS - inner.z : inner.z;
+            inner.x = inner.x < 0 ? AXIS + inner.x : inner.x;
+            inner.y = inner.y < 0 ? AXIS + inner.y : inner.y;
+            inner.z = inner.z < 0 ? AXIS + inner.z : inner.z;
             return inner;
         }
 
         /// Convert a lower level coordinate to a higher level,
         /// essentially expanding the coordinates system.
-        static constexpr glm::ivec3 coord_upper(const glm::ivec3& coord) {
+        static constexpr glm::ivec3 upper(const glm::ivec3& coord) {
             // Shift the coordinate if negative, to get the proper qudrant.
             int x = coord.x - (coord.x < 0 ? AXIS : 0); 
             int y = coord.y - (coord.y < 0 ? AXIS : 0); 
@@ -58,7 +58,7 @@ class Grid {
         }
 
         /// Convert a higher level coordinate to the lower level of this grid.
-        static constexpr glm::ivec3 coord_lower(const glm::ivec3& coord) {
+        static constexpr glm::ivec3 lower(const glm::ivec3& coord) {
             return coord * AXIS; 
         }
 

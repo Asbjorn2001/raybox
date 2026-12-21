@@ -10,16 +10,14 @@ struct Chunk {
     using BrickGrid = Grid<Brickmap, BRICK2CHUNK>;
 
     BrickGrid brickGrid;
-    glm::ivec3 coord;
+    glm::ivec3 chunkCoord;
 
-    Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels );
-
-    Brickmap& brickmap(const glm::ivec3& brickCoord);
+    Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels);
 
     Voxel get(const glm::ivec3& localCoord);
     void set(const glm::ivec3& localCoord, Voxel voxel);
     Voxel remove(const glm::ivec3& localCoord);
-    bool has_gemoetry();
+    bool has_geometry();
 };
 
 constexpr int MAX_CHUNKS = 1024;

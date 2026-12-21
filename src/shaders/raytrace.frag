@@ -12,12 +12,12 @@ uniform vec3 cameraPos;
 uniform vec2 screenSize;
 
 // Constants
-uniform uint BITSET_SIZE;
-uniform uint GRID_DIM;
-uniform uint BRICK_DIM;
+const uint GRID_DIM = 32;
+const uint BRICK_DIM = 8;
+const uint BITSET_SIZE = 512 / 32;
 
 struct Brickmap {
-    uint solidMask[512];
+    uint solidMask[BITSET_SIZE];
     uint voxelPointer;
     uint lodColor;
 };
@@ -72,7 +72,7 @@ struct RayData {
     vec3 normal;
 };
 
-RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
+RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint maxSteps) {
     vec3 step = sign(rayDir);
     vec3 voxelCoord = floor(rayOrigin);
     vec3 tDelta = abs(1.0 / rayDir);
@@ -86,7 +86,7 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
     }
 
     float epsilon = 0.00001;
-    while (true) {
+    for (int i = 0; i < maxSteps; i++) {
         if (isSolid(brickmap, ivec3(voxelCoord))) {
             tMax -= tDelta;
             vec3 hitPos = rayOrigin;
@@ -129,7 +129,7 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
     return data;
 }
 
-RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir) {
+RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
     vec3 step = sign(rayDir);
     vec3 brickCoord = floor(rayOrigin);
     vec3 tDelta = abs(1.0 / rayDir);
@@ -143,10 +143,10 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir) {
     }
 
     float epsilon = 0.00001;
-    while (true) {
+    for (int i = 0; i < maxSteps; i++) {
         uint brickPointer = brickGrid[positionToIndex(brickCoord, GRID_DIM)];
         bool loaded = isLoaded(brickPointer);
-        if (hasGeometry(brickPointer) || !loaded) {
+        if (hasGeometry(brickPointer)) {
             tMax -= tDelta;
             vec3 hitPos = rayOrigin;
             vec3 normal = vec3(0.0);
@@ -154,22 +154,23 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir) {
                 normal = vec3(-step.x, 0.0, 0.0); // X-axis normal
                 hitPos += rayDir * tMax.x;
             } else if (tMax.y >= tMax.z) {
-                normal = vec3(0.0, -step.y, 0.0); // X-axis normal
+                normal = vec3(0.0, -step.y, 0.0); // Y-axis normal
                 hitPos += rayDir * tMax.y;
             } else {
-                normal = vec3(0.0, 0.0, -step.z); // X-axis normal
+                normal = vec3(0.0, 0.0, -step.z); // Z-axis normal
                 hitPos += rayDir * tMax.z;
             }
             if (!loaded) {
-                return RayData(true, hitPos + normal * epsilon, brickCoord, normal);
+                hitPos = hitPos * BRICK_DIM + normal * epsilon;
+                return RayData(true, hitPos, brickCoord, normal);
             }
 
-            vec3 voxelOrigin = (hitPos - brickCoord) * BRICK_DIM;
-            Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
-            RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap);
-            if (data.hit) {
-                return data;
-            }
+            // vec3 voxelOrigin = (hitPos - brickCoord) * BRICK_DIM;
+            // Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
+            // RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap, 64);
+            // if (data.hit) {
+            //     return data;
+            // }
         }
 
         // Move to the next brickmap in the direction of the smallest distance
@@ -209,8 +210,10 @@ void main() {
     worldPos /= worldPos.w; // Perform perspective divide
 
     vec3 rayDir = normalize(worldPos.xyz);
+    // fragment = vec4(rayDir, 1.0);
+    // fragment = vec4(normalize(rayOrigin), 1.0);
 
-    RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir);
+    RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir, 256);
     if (cameraRay.hit) {
         fragment = vec4(1.0);
     } else {

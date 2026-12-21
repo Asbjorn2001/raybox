@@ -22,8 +22,10 @@ struct World {
 
     World(const glm::ivec3& worldCenter);
 
-    // The world coord that defines the bottom, left, near point in the grid
-    glm::ivec3 zeroCoord; 
+    // The world coord that defines the bottom, left, near point in the chunkgrid
+    glm::ivec3 chunkBaseCoord; 
+    glm::ivec3 brickBaseCoord;
+    glm::ivec3 voxelBaseCoord;
 
     // Updates the grid center by updating the local zero coord
     void set_world_center(const glm::ivec3& worldCenter);
@@ -36,4 +38,5 @@ struct World {
     private:
     BrickPointer generate_pointer_at(const glm::ivec3& brickCoord);
     Brickmap& get_brickmap(const glm::ivec3& brickCoord);
+    Chunk* get_chunk(const glm::ivec3& chunkCoord);
 };

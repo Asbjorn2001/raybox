@@ -90,7 +90,7 @@ void GPUStream::upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord) {
 
     glNamedBufferSubData(
         voxelBuffer,
-        offset,
+        offset * sizeof(Voxel),
         brickmap.voxels.size(),
         brickmap.voxels.data()
     );
@@ -104,7 +104,7 @@ void GPUStream::upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord) {
 
     brickmaps[index] = rawBrickmap;
     gridReference[index] = gridCoord;
-    brickGrid[gridCoord] = BrickPointer::loaded(index * sizeof(RawBrickmap));
+    brickGrid[gridCoord] = BrickPointer::loaded(index);
 }
 
 void GPUStream::update_brickmap(GLuint index, Brickmap& brickmap) {

@@ -1,14 +1,18 @@
 #include "world.h"
 
+Chunk* World::get_chunk(const glm::ivec3& chunkCoord) {
+    return chunks.get(chunkCoord);
+}
+
 Brickmap& World::get_brickmap(const glm::ivec3& brickCoord) {
-    auto chunk = chunks.get(Chunk::BrickGrid::coord_upper(brickCoord));
-    return chunk->brickGrid[Chunk::BrickGrid::coord_inner(brickCoord)];
+    auto chunk = get_chunk(Chunk::BrickGrid::upper(brickCoord));
+    return chunk->brickGrid[Chunk::BrickGrid::inner(brickCoord)];
 }
     
 BrickPointer World::generate_pointer_at(const glm::ivec3& brickCoord) {
     auto& brickmap = get_brickmap(brickCoord);
 
-    if (brickmap.has_gemoetry()) {
+    if (brickmap.has_geometry()) {
         return BrickPointer::unloaded(0);
     } else {
         return BrickPointer::empty();
@@ -20,8 +24,13 @@ World::World(const glm::ivec3& worldCenter) :
     brickResponseCh(256),
     gpuStream(brickRequestCh, brickResponseCh)
 {
-    for (auto [brickCoord, brickPointer] : enumerate3d(gpuStream.brickGrid.slice())) {
-        brickPointer = generate_pointer_at(brickCoord);
+    auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
+    chunkBaseCoord = centerChunkCoord - CHUNK2WORLD / 2; 
+    brickBaseCoord = chunkBaseCoord * BRICK2CHUNK;
+    voxelBaseCoord = brickBaseCoord * VOXEL2BRICK;
+
+    for (auto [localBrickCoord, brickPointer] : enumerate3d(gpuStream.brickGrid.slice())) {
+        brickPointer = generate_pointer_at(localBrickCoord + brickBaseCoord);
     }
 
     /* std::jthread producer([this] {
@@ -43,43 +52,39 @@ World::World(const glm::ivec3& worldCenter) :
 }
 
 Voxel World::get(const glm::ivec3& worldCoord) {
-    auto chunkCoord = Chunk::VoxelGrid::coord_upper(worldCoord);
-    auto voxelCoord = Chunk::VoxelGrid::coord_inner(worldCoord);
-    auto chunk = chunks.get(chunkCoord);
-    return chunk->get(voxelCoord);
+    auto& brickmap = get_brickmap(Brickmap::VoxelGrid::upper(worldCoord));
+    return brickmap.get(Brickmap::VoxelGrid::inner(worldCoord));
 }
 
 void World::set(const glm::ivec3& worldCoord, Voxel voxel) {
-    auto chunkCoord = Chunk::VoxelGrid::coord_upper(worldCoord);
-    auto voxelCoord = Chunk::VoxelGrid::coord_inner(worldCoord);
-    auto chunk = chunks.get(chunkCoord);
-    chunk->set(voxelCoord, voxel);
+    auto& brickmap = get_brickmap(Brickmap::VoxelGrid::upper(worldCoord));
+    return brickmap.set(Brickmap::VoxelGrid::inner(worldCoord), voxel);
 }
 
 Voxel World::remove(const glm::ivec3& worldCoord) {
-    auto chunkCoord = Chunk::VoxelGrid::coord_upper(worldCoord);
-    auto voxelCoord = Chunk::VoxelGrid::coord_inner(worldCoord);
-    auto chunk = chunks.get(chunkCoord);
-    return chunk->remove(voxelCoord);
+    auto& brickmap = get_brickmap(Brickmap::VoxelGrid::upper(worldCoord));
+    return brickmap.remove(Brickmap::VoxelGrid::inner(worldCoord));
 }
 
 void World::set_world_center(const glm::ivec3& worldCenter) {
-    auto centerChunkCoord = Chunk::VoxelGrid::coord_upper(worldCenter + VOXEL2CHUNK / 2);
-    auto newZeroCoord = centerChunkCoord - CHUNK2WORLD / 2; 
-    if (newZeroCoord != zeroCoord) {
-        auto diff = newZeroCoord - zeroCoord;
+    auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
+    auto newChunkBaseCoord = centerChunkCoord - CHUNK2WORLD / 2; 
+    if (newChunkBaseCoord != chunkBaseCoord) {
+        auto diff = newChunkBaseCoord - chunkBaseCoord;
+        chunkBaseCoord = newChunkBaseCoord;
+        brickBaseCoord = chunkBaseCoord * BRICK2CHUNK;
+        voxelBaseCoord = brickBaseCoord * VOXEL2BRICK;
         auto newBrickGrid = gpuStream.brickGrid;
         for (auto [brickCoord, brickPointer] : enumerate3d(newBrickGrid.slice())) {
             auto translatedCoord = brickCoord - diff;
             if (in_bounds(translatedCoord, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
                 brickPointer = gpuStream.brickGrid[translatedCoord];
             } else {
-                brickPointer = generate_pointer_at(brickCoord);
+                brickPointer = generate_pointer_at(brickCoord + brickBaseCoord);
             }
         }
 
         gpuStream.brickGrid = newBrickGrid;
-        zeroCoord = newZeroCoord;
     }
 }
 
