@@ -1,10 +1,9 @@
 #include <cstdlib>
 #define GLFW_INCLUDE_NONE
 
-#include <fstream>
-#include <sstream>
 #include <GLFW/glfw3.h>
 #include "world.h"
+#include "gl.h"
 
 void error_callback(int error, const char* description)
 {
@@ -22,105 +21,6 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
         keydown[key] = true;
     if (action == GLFW_RELEASE)
         keydown[key] = false;
-}
-
-static const std::vector<glm::vec3> voxel_vertices = {
-    {-0.5, -0.5, -0.5},
-    {-0.5, -0.5, 0.5},
-    {-0.5, 0.5, -0.5},
-    {-0.5, 0.5, 0.5},
-    {0.5, -0.5, -0.5},
-    {0.5, -0.5, 0.5},
-    {0.5, 0.5, -0.5},
-    {0.5, 0.5, 0.5},
-};
-
-static const std::vector<glm::vec3> voxel_colors = {
-    {1.0, 0.0, 0.0},
-    {1.0, 0.0, 0.0},
-    {0.0, 1.0, 0.0},
-    {0.0, 1.0, 0.0},
-    {1.0, 0.0, 0.0},
-    {1.0, 0.0, 0.0},
-    {0.0, 1.0, 0.0},
-    {0.0, 1.0, 0.0},
-};
-
-static const std::vector<GLuint> voxel_indices = {
-    // +X side
-    4, 6, 5,
-    6, 7, 5,
-    
-    // -X side
-    1, 3, 0,
-    3, 2, 0,
-    
-    // +Z side
-    5, 7, 1,
-    7, 3, 1,
-    
-    // -Z side
-    0, 2, 4,
-    2, 6, 4,
-    
-    // +Y side
-    3, 7, 2,
-    7, 6, 2,
-
-    // -Y side
-    5, 1, 4,
-    1, 0, 4,
-};
-
-GLuint generate_vao(
-    const std::vector<glm::vec3>& vertices
-) {
-    GLuint vao;
-    glGenVertexArrays(1, &vao);
-    glBindVertexArray(vao);
-
-    // Generate vertex buffer
-    GLuint vertex_vbo;
-    glGenBuffers(1, &vertex_vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, vertex_vbo);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(glm::vec3), vertices.data(), GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, NULL);
-    glEnableVertexAttribArray(0);
-
-    return vao;
-}
-
-GLuint generate_vao(
-    const std::vector<glm::vec3>& vertices,
-    const std::vector<GLuint>& indices
-) {
-    GLuint vao = generate_vao(vertices);
-
-    // Generate element buffer
-    GLuint ibo;
-    glGenBuffers(1, &ibo);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
-
-    return vao;
-}
-
-GLuint generate_vao(
-    const std::vector<glm::vec3>& vertices,
-    const std::vector<GLuint>& indices,
-    const std::vector<glm::vec3>& colors
-) {
-    GLuint vao = generate_vao(vertices, indices);
-
-    // Generate color buffer
-    GLuint color_vbo;
-    glGenBuffers(1, &color_vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, color_vbo);
-    glBufferData(GL_ARRAY_BUFFER, colors.size() * sizeof(glm::vec3), colors.data(), GL_STATIC_DRAW);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, NULL);
-    glEnableVertexAttribArray(1);
-
-    return vao;
 }
 
 struct Camera {
@@ -166,17 +66,6 @@ struct Player {
     }
 };
 
-std::string file2string(const std::string filePath) {
-    std::ifstream file(filePath);
-
-    if (!file.is_open())
-        std::cerr << "Error: Could not open the file.\n";
-
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    return buffer.str();
-}
-
 int main() {
     glfwSetErrorCallback(error_callback);
     if (!glfwInit()) {
@@ -206,7 +95,7 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
-    Player player = { glm::vec3{0.0}, 0.0, 0.0 };
+    Player player = { glm::vec3{2.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
     GLuint screenVao = generate_vao(screenQuad);
 
@@ -215,48 +104,13 @@ int main() {
     world.gpuStream.upload_brickgrid();
 
     // Compile shaders
-    const std::string vertex_shader_text = file2string("src/shaders/raytrace.vert");
-    const std::string fragment_shader_text = file2string("src/shaders/raytrace.frag");
-    const auto vertex_shader_raw = vertex_shader_text.c_str();
-    const auto fragment_shader_raw = fragment_shader_text.c_str();
+    const std::string vertexShaderText = file2string("src/shaders/raytrace.vert");
+    const std::string fragmentShaderText = file2string("src/shaders/raytrace.frag");
 
-    // Compile vertex shader
-    const GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vertex_shader, 1, &vertex_shader_raw, NULL);
-    glCompileShader(vertex_shader);
-    GLint isCompiled = 0;
-    glGetShaderiv(vertex_shader, GL_COMPILE_STATUS, &isCompiled);
-    if (isCompiled == GL_FALSE) {
-        GLint maxLength = 0;
-        glGetShaderiv(vertex_shader, GL_INFO_LOG_LENGTH, &maxLength);
-
-        std::vector<GLchar> errorLog(maxLength);
-        glGetShaderInfoLog(vertex_shader, maxLength, &maxLength, &errorLog[0]);
-        std::cerr << errorLog.data() << std::endl;
-        return EXIT_FAILURE;
-    }
- 
-    // Compile fragment shader
-    const GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragment_shader, 1, &fragment_shader_raw, NULL);
-    glCompileShader(fragment_shader);
-    isCompiled = 0;
-    glGetShaderiv(fragment_shader, GL_COMPILE_STATUS, &isCompiled);
-    if (isCompiled == GL_FALSE) {
-        GLint maxLength = 0;
-        glGetShaderiv(fragment_shader, GL_INFO_LOG_LENGTH, &maxLength);
-
-        std::vector<GLchar> errorLog(maxLength);
-        glGetShaderInfoLog(fragment_shader, maxLength, &maxLength, &errorLog[0]);
-        std::cerr << errorLog.data() << std::endl;
-        return EXIT_FAILURE;
-    }
- 
-    // Create program
-    const GLuint program = glCreateProgram();
-    glAttachShader(program, vertex_shader);
-    glAttachShader(program, fragment_shader);
-    glLinkProgram(program);
+    // Compile and link program
+    auto programResult = create_program(vertexShaderText, fragmentShaderText);
+    if (!programResult) return EXIT_FAILURE;
+    GLuint program = *programResult;
 
     // const GLint mvp_location = glGetUniformLocation(program, "mvp");
     const GLint inverseVPLocation = glGetUniformLocation(program, "inverseVP");

@@ -7,6 +7,8 @@
 #include <glm/matrix.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <sys/types.h>
+#include <fstream>
+#include <sstream>
 #include <memory>
 #include <unordered_map>
 #include <algorithm>

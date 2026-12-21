@@ -75,3 +75,22 @@ Brickmap preprocess(const Brickmap& brickmap) {
 
     return processedBrick;
 }
+
+void print(const Brickmap& brickmap) {
+    int count = 0;
+    for (auto word : brickmap.solidMask.bits) {
+        for (int i = 0; i < 32; i++) {
+            size_t index = count * 32 + i;
+            auto coord = index2coord<VOXEL2BRICK>(index);
+
+            if (coord.z == 0) std::cout << "\n";
+
+            if (brickmap.solidMask.test(index))
+                std::cout << "1";
+            else 
+                std::cout << "0";
+
+        }
+        count++;
+    }
+}

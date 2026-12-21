@@ -2,6 +2,8 @@
 
 #include "common.h"
 
+std::string file2string(const std::string filePath); 
+
 /// Inclusive bounds check
 inline bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
     return (v.x >= l.x && v.y >= l.y && v.z >= l.z &&
@@ -11,6 +13,15 @@ inline bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
 template<size_t N>
 inline size_t coord2index(const glm::ivec3& coord) {
     return coord.z + N * (coord.y + N * coord.x);
+}
+
+template<size_t N>
+inline glm::ivec3 index2coord(size_t index) {
+    return {
+        index / (N * N),
+        (index / N) % N,
+        index % N,
+    };
 }
 
 struct IVec3Hash {

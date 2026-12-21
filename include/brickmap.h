@@ -34,6 +34,7 @@ struct Brickmap {
     uint32_t lod_color();
 
     friend Brickmap preprocess(const Brickmap& brickmap);
+    friend void print(const Brickmap& brickmap);
 };
 
 struct RawBrickmap {
