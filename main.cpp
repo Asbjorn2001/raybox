@@ -167,10 +167,10 @@ int main() {
         player.rotate(pitch, yaw);
         player.move(dp);
 
-        glm::mat4 v = glm::lookAt(camera.position, camera.look_at, camera.up);
+        glm::vec3 localCameraPos = camera.position - glm::vec3(world.voxelBaseCoord);
+        glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);
-        glm::vec3 localCameraPos = camera.position - glm::vec3(world.voxelBaseCoord);
         std::cout << std::format("local camera position: {}, {}, {}\n", localCameraPos.x, localCameraPos.y, localCameraPos.z);
 
         glUniformMatrix4fv(inverseVPLocation, 1, GL_FALSE, (const GLfloat*)&inverseVP); 
