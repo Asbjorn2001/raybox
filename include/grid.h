@@ -11,30 +11,48 @@ class GridSlice;
 template<typename T, size_t N>
 class Grid {
     private:
-        T grid[N][N][N]{};
+        std::unique_ptr<T[]> grid;
 
     public:
+        Grid() : grid(std::make_unique<T[]>(N * N * N)) {}
+
+        // Deep copy constructor
+        Grid(const Grid& other) : grid(std::make_unique<T[]>(N * N * N)) {
+            std::copy_n(other.grid.get(), N * N * N, grid.get());
+        }
+
+        // Deep copy assignment
+        Grid& operator=(const Grid& other) {
+            if (this == &other)
+                return *this;
+
+            std::copy_n(other.grid.get(), N * N * N, grid.get());
+
+            return *this;
+        }
+
         using value_type = T;
         static const int AXIS = N; // Length of an axis
         static const int PLANE = N * N; // Area of a plane
         static const int VOLUME = N * N * N; // Total volume
+        static const int SIZE = VOLUME * sizeof(T);
 
         constexpr T& operator[](const glm::ivec3& coord) noexcept {
             assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
-            return grid[coord.x][coord.y][coord.z];
+            return grid[coord.x * N * N + coord.y * N + coord.z];
         }
 
         constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
             assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
-            return grid[coord.x][coord.y][coord.z];
+            return grid[coord.x * N * N + coord.y * N + coord.z];
         }
 
         constexpr GridSlice<T, N> slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
             return GridSlice<T, N>(*this, start, end);
         }
 
-        constexpr T* data() {
-            return &grid[0][0][0];
+        constexpr T* data() const {
+            return grid.get();
         }
 
         /// Converts from a world coordinate to the inner coordinate of this grid type.

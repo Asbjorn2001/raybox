@@ -24,17 +24,9 @@ World::World(const glm::ivec3& worldCenter) {
     baseBrickCoord = baseChunkCoord * BRICK2CHUNK;
     baseVoxelCoord = baseBrickCoord * VOXEL2BRICK;
 
-    // Generate chunks
+    // Set all brickmaps to unloaded
     for (auto [localBrickCoord, brickPointer] : enumerate3d(brickGrid.slice())) {
-        brickPointer = generate_pointer_at(localBrickCoord + baseBrickCoord);
-    }
-
-    // Load unloaded brickmaps to GPU
-    for (auto [localBrickCoord, brickPointer] : enumerate3d(brickGrid.slice())) {
-        if (brickPointer.has_geometry() && !brickPointer.is_loaded() ) {
-            auto& brickmap = get_brickmap(localBrickCoord + baseBrickCoord);
-            brickPointer = BrickPointer::loaded(gpuStream.upload_brickmap(brickmap));
-        }
+        brickPointer = BrickPointer::unloaded(0);
     }
 
     // Upload brickgrid to GPU

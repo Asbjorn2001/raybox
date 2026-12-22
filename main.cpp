@@ -92,7 +92,7 @@ int main() {
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
-    print(world.brickGrid);
+    // print(world.brickGrid);
 
     GLuint screenVao = generate_vao(screenQuad);
 

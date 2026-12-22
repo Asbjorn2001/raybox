@@ -8,7 +8,7 @@ constexpr int MAX_BRICKMAPS = BRICK2WORLD * 64;
 constexpr size_t MAX_SETS = MAX_BRICKMAPS / 2;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-constexpr size_t MAX_FEEDBACK = 128;
+constexpr size_t MAX_FEEDBACK = 256;
 
 
 // Memory stream procedure

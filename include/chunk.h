@@ -20,7 +20,7 @@ struct Chunk {
     bool has_geometry();
 };
 
-constexpr int MAX_CHUNKS = 1024;
+constexpr int MAX_CHUNKS = CHUNK2WORLD * 64;
 
 struct ChunkGenerator {
     Chunk generate(glm::ivec3 chunkCoord);

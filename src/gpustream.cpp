@@ -17,7 +17,7 @@ GPUStream::GPUStream() {
     glCreateBuffers(1, &brickGridBuffer);
     glNamedBufferStorage(
         brickGridBuffer,
-        sizeof(BrickGrid),
+        BrickGrid::SIZE,
         nullptr,
         GL_DYNAMIC_STORAGE_BIT
     );
@@ -159,7 +159,7 @@ void GPUStream::upload_brickgrid(BrickGrid& brickGrid) {
     glNamedBufferSubData(
         brickGridBuffer,
         0,
-        sizeof(BrickGrid),
+        BrickGrid::SIZE,
         brickGrid.data()
     );
 }
