@@ -167,9 +167,9 @@ int main() {
         player.rotate(pitch, yaw);
         player.move(dp);
 
-        world.update_world_center(player.position);
+        world.update(player.position);
 
-        glm::vec3 localCameraPos = camera.position - glm::vec3(world.voxelBaseCoord);
+        glm::vec3 localCameraPos = camera.position - glm::vec3(world.baseVoxelCoord);
         glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);

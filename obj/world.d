@@ -1,6 +1,6 @@
 obj/world.o: src/world.cpp include/world.h include/common.h \
  include/glad/glad.h include/KHR/khrplatform.h include/chunk.h \
- include/brickmap.h include/grid.h include/utils.h include/channel.h \
+ include/brickmap.h include/grid.h include/utils.h include/tasks.h \
  include/gpustream.h include/allocator.h
 include/world.h:
 include/common.h:
@@ -10,6 +10,6 @@ include/chunk.h:
 include/brickmap.h:
 include/grid.h:
 include/utils.h:
-include/channel.h:
+include/tasks.h:
 include/gpustream.h:
 include/allocator.h:

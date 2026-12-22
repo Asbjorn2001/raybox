@@ -4,16 +4,12 @@
 #include <brickmap.h>
 #include "allocator.h"
 
-constexpr int MAX_BRICKMAPS = 2048;
+constexpr int MAX_BRICKMAPS = BRICK2WORLD * 64;
 constexpr size_t MAX_SETS = MAX_BRICKMAPS / 2;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-constexpr size_t MAX_FEEDBACK = 256;
+constexpr size_t MAX_FEEDBACK = 128;
 
-struct FeedbackBuffer {
-    uint32_t count;
-    uint32_t brickmapIndices[MAX_FEEDBACK];
-};
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
@@ -22,11 +18,16 @@ struct FeedbackBuffer {
 // Keep BrickGrid (pointers) up to date.
 struct GPUStream {
     using BrickGrid = Grid<BrickPointer, BRICK2WORLD>;
+    using FeedbackBuffer = struct {
+        uint32_t count;
+        uint32_t brickIndices[MAX_FEEDBACK];
+    };
 
     GLuint brickGridBuffer;
     GLuint brickmapBuffer;
     GLuint voxelBuffer;
     GLuint feedbackBuffer;
+    GLuint requestFlagsBuffer;
     
     // GPU allocators
     FixedBlockAllocator<RawBrickmap, MAX_BRICKMAPS> brickmapAllocator;
@@ -41,6 +42,7 @@ struct GPUStream {
     void delete_brickmap(GLuint brickmapPointer);
 
     void upload_brickgrid(BrickGrid& brickGrid);
+    void reset_request_flags();
 
-    void process_feedback();
+    std::vector<glm::ivec3> process_feedback();
 };

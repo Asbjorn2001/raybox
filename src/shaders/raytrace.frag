@@ -12,7 +12,7 @@ uniform vec3 cameraPos;
 uniform vec2 screenSize;
 
 // Constants
-const uint GRID_DIM = 32;
+const uint GRID_DIM = 64;
 const uint BRICK_DIM = 8;
 const uint BITSET_SIZE = 512 / 32;
 const float epsilon = 1e-9;
@@ -37,19 +37,15 @@ layout(std430, binding = 2) buffer voxelBuffer {
 
 layout(std430, binding = 3) buffer feedbackBuffer {
     uint count;
-    uint brickmapIndices[];
+    uint brickIndices[];
 };
 
-void requestBrickmap(uint brickmapIndex) {
-    uint index = atomicAdd(count, 1u);
+layout(std430, binding = 4) buffer requestFlagsBuffer {
+    uint requested[];
+};
 
-    if (index < brickmapIndices.length()) {
-        brickmapIndices[index] = brickmapIndex;
-    }
-}
-
-uint positionToIndex(vec3 position, uint dim) {
-    return uint(position.z + dim * (position.y + dim * position.x));
+uint coord2index(vec3 coord, uint dim) {
+    return uint(coord.z + dim * (coord.y + dim * coord.x));
 }
 
 uint getBrickIndex(uint brickPointer) {
@@ -75,8 +71,27 @@ uint getVoxel(uint byteIndex) {
 }
 
 bool isSolid(Brickmap brickmap, vec3 voxelCoord) {
-    uint bitPos = positionToIndex(voxelCoord, BRICK_DIM);
+    uint bitPos = coord2index(voxelCoord, BRICK_DIM);
     return (brickmap.solidMask[bitPos / 32u] & (1u << (bitPos % 32))) != 0;
+}
+
+void requestBrickmap(ivec3 brickCoord) {
+    uint bitPos = coord2index(brickCoord, GRID_DIM);
+
+    uint word = bitPos / 32u;
+    uint bit = 1u << (bitPos % 32u);
+
+    uint previous = atomicOr(requested[word], bit);
+
+    if ((previous & bit) != 0u)
+        return;
+
+    uint index = atomicAdd(count, 1u);
+    if (index < brickIndices.length()) {
+        brickIndices[index] = bitPos;
+    } else {
+        atomicAnd(requested[word], ~bit);
+    }
 }
 
 struct RayData {
@@ -156,7 +171,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         if (any(lessThan(brickCoord, vec3(0.0))) ||
             any(greaterThanEqual(brickCoord, vec3(GRID_DIM)))) break;
 
-        uint brickPointer = brickGrid[positionToIndex(brickCoord, GRID_DIM)];
+        uint brickPointer = brickGrid[coord2index(brickCoord, GRID_DIM)];
         bool loaded = isLoaded(brickPointer);
         if (hasGeometry(brickPointer)) {
             vec3 tEntry = tMax - tDelta;
@@ -173,7 +188,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 hitPos += rayDir * tEntry.z;
             }
             if (!loaded) {
-                requestBrickmap(getBrickIndex(brickPointer));
+                requestBrickmap(ivec3(brickCoord));
                 hitPos = hitPos * BRICK_DIM + normal * epsilon;
                 return RayData(true, hitPos, brickCoord, normal);
             }

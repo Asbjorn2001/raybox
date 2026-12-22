@@ -66,32 +66,74 @@ void ChunkPool::update() {
     // }
 }
 
-Chunk* ChunkPool::get(const glm::ivec3& chunkCoord) {
-    auto it = std::find_if(
-        cache.rbegin(),
-        cache.rend(),
-        [&chunkCoord](const Chunk& c) { return c.chunkCoord == chunkCoord; }
-    );
+void ChunkPool::evict() {
+    while (chunks.size() > MAX_CHUNKS) {
+        bool removed = false;
 
-    // Cache hit, move to front
-    if (it != cache.rend()) {
-        cache.splice(cache.begin(), cache, std::prev(it.base()));
-        return &cache.front();
-    };
+        for (auto it = lru.rbegin(); it != lru.rend(); ++it) {
+            auto entry = chunks.find(*it);
 
-    // Check size and remove back
-    if (cache.size() >= MAX_CHUNKS) {
-        cache.pop_back();
+            if (entry == chunks.end())
+                continue;
+
+            auto status = entry->second.future.wait_for(
+                std::chrono::seconds(0)
+            );
+
+            if (status != std::future_status::ready)
+                continue;
+
+            // Remove from both structures.
+            lru.erase(entry->second.lruIt);
+            chunks.erase(entry);
+
+            removed = true;
+            break;
+        }
+
+        // All remaining entries are still loading.
+        // Temporarily allow the cache to exceed capacity.
+        if (!removed)
+            break;
+    }
+}
+
+std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chunkCoord) { 
+    std::shared_ptr<std::promise<std::shared_ptr<Chunk>>> promise;
+    std::shared_future<std::shared_ptr<Chunk>> future;
+
+    {
+        std::lock_guard lock(cacheMutex);
+
+        // Check if future already exists and return it
+        if (auto it = chunks.find(chunkCoord); it != chunks.end()) {
+            lru.splice(lru.begin(), lru, it->second.lruIt);
+            return it->second.future;
+        }
+
+        // Create new promise and future
+        promise = std::make_shared<std::promise<std::shared_ptr<Chunk>>>();
+        future = promise->get_future().share();
+
+        // Insert in cache
+        lru.push_front(chunkCoord);
+        chunks.emplace(chunkCoord, CacheEntry{future, lru.begin()});
+
+        // Evict if cache is full
+        evict();
     }
 
-    // Load new chunk to the front
-    cache.emplace_front(load(chunkCoord));
-    return &cache.front();
+    // Enqueue chunk promise
+    workers.enqueue([this, promise, chunkCoord] {
+        promise->set_value(std::make_shared<Chunk>(load(chunkCoord)));
 
-    // Cahce miss, start a request
-    // chunkRequestCh.try_send({chunkCoord});
+        // Lock cache and evict if cache is full
+        std::lock_guard lock(cacheMutex);
+        evict();
+    });
 
-    //return nullptr;
+    // Return newly created future
+    return future;
 }
 
 Chunk ChunkPool::load(const glm::ivec3& chunkCoord) {

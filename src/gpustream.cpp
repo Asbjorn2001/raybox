@@ -1,5 +1,6 @@
 #include <cstring>
 #include <gpustream.h>
+#include <ranges>
 
 GPUStream::GPUStream() {
     // Create brickmap buffer
@@ -41,30 +42,41 @@ GPUStream::GPUStream() {
         GL_DYNAMIC_STORAGE_BIT
     );
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, feedbackBuffer);
+    
+    // Create request flags buffer
+    glCreateBuffers(1, &requestFlagsBuffer);
+    Bitset<BrickGrid::VOLUME> flags{};
+    glNamedBufferStorage(
+        requestFlagsBuffer,
+        sizeof(flags),
+        flags.data(),
+        GL_DYNAMIC_STORAGE_BIT
+    );
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, requestFlagsBuffer);
 } 
 
-void GPUStream::process_feedback() {
+std::vector<glm::ivec3> GPUStream::process_feedback() {
     // Wait for GPU to finish writing
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     
     // Read feedback 
     uint32_t count;
     glGetNamedBufferSubData(
-            feedbackBuffer,
-            0,
-            sizeof(uint32_t),
-            &count
-            );
+        feedbackBuffer,
+        0,
+        sizeof(uint32_t),
+        &count
+    );
 
     count = std::min<uint32_t>(count, MAX_FEEDBACK);
 
-    std::vector<uint32_t> indices(count);
+    std::vector<uint32_t> brickIndices(count);
     if (count > 0) {
         glGetNamedBufferSubData(
             feedbackBuffer,
             sizeof(uint32_t),
             count * sizeof(uint32_t),
-            indices.data()
+            brickIndices.data()
         );
     } 
 
@@ -77,12 +89,21 @@ void GPUStream::process_feedback() {
         &zero
     );
 
-    // Erase duplicates
-    std::sort(indices.begin(), indices.end());
+    return brickIndices | 
+        std::ranges::views::transform([](const uint32_t& i) { return index2coord<BRICK2WORLD>(i); }) | 
+        std::ranges::to<std::vector>();
+}
 
-    indices.erase(
-        std::unique(indices.begin(), indices.end()),
-        indices.end()
+void GPUStream::reset_request_flags() {
+    // Wait for GPU to be in sync
+    // glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+    Bitset<BrickGrid::VOLUME> flags{};
+    glNamedBufferSubData(
+        requestFlagsBuffer,
+        0,
+        sizeof(flags),
+        flags.data()
     );
 }
 

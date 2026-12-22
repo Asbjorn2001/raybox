@@ -2,8 +2,8 @@
 
 #include "common.h"
 #include "brickmap.h"
-#include "channel.h"
-#include <functional>
+#include "tasks.h"
+#include <future>
 
 struct Chunk {
     using VoxelGrid = Grid<Voxel, VOXEL2CHUNK>;
@@ -22,30 +22,32 @@ struct Chunk {
 
 constexpr int MAX_CHUNKS = 1024;
 
-struct ChunkRequest {
-    glm::ivec3 chunkCoord;
-};
-
-struct ChunkResponse {
-    glm::ivec3 chunkCoord;
-    Chunk chunk;
-};
-
 struct ChunkGenerator {
     Chunk generate(glm::ivec3 chunkCoord);
 };
 
 struct ChunkPool {
-    std::list<Chunk> cache;
+    using CacheEntry = struct {
+        std::shared_future<std::shared_ptr<Chunk>> future;
+        std::list<glm::ivec3>::iterator lruIt;
+    };
+
+    std::unordered_map<glm::ivec3, CacheEntry, IVec3Hash> chunks;
+    std::list<glm::ivec3> lru;
+
     ChunkGenerator generator;
 
-    std::unordered_map<glm::ivec3, bool, IVec3Hash> loadingChunks;
-    
+    // Chunk generating workers
+    WorkerPool workers{4};
+
     ChunkPool();
 
-    Chunk* get(const glm::ivec3& chunkCoord);
+    std::shared_future<std::shared_ptr<Chunk>> get(const glm::ivec3& chunkCoord);
     void update();
 
     private:
     Chunk load(const glm::ivec3& chunkCoord);
+    void evict();
+
+    std::mutex cacheMutex;
 };

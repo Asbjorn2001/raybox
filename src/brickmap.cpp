@@ -1,6 +1,6 @@
 #include "brickmap.h"
 
-Voxel Brickmap::get(const glm::ivec3& localCoord) {
+Voxel Brickmap::get(const glm::ivec3& localCoord) const {
     assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
 
     int position = coord2index<VOXEL2BRICK>(localCoord);
@@ -37,11 +37,14 @@ Voxel Brickmap::remove(const glm::ivec3& localCoord) {
     return voxel;
 }
 
-bool Brickmap::has_geometry() {
+bool Brickmap::has_geometry() const {
     return solidMask.any();
 }
 
 Brickmap preprocess(const Brickmap& brickmap) {
+    if (brickmap.solidMask.count() < 7) // 6 or less voxels cant have occlusions
+        return brickmap;
+
     constexpr glm::ivec3 faces[6] = {
         { 1, 0, 0 },
         { -1, 0, 0 },

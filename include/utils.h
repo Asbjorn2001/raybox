@@ -63,6 +63,14 @@ struct Bitset {
         return false;
     }
 
+    size_t count() const {
+        size_t count = 0;
+        for (uint32_t word : bits) {
+            count += std::popcount(word);
+        }
+        return count;
+    }
+
     size_t pos2idx(size_t bitPos) const {
         assert(bitPos < N);
         size_t count = 0;
@@ -84,7 +92,7 @@ struct Bitset {
         return count;
     }
 
-    uint32_t* data() const {
-        &bits[0];
+    uint32_t* data() {
+        return &bits[0];
     }
 };
