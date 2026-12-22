@@ -98,7 +98,7 @@ bool remove_helper(BuddyNode* node, size_t pointer) {
     }
 
     // Let parent delete node if both children are now gone.
-    if (!node->left && !node->left) return true;
+    if (!node->left && !node->right) return true;
 
     // Otherwise update the largest field
     node->largest = std::max(

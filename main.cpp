@@ -92,7 +92,7 @@ int main() {
 
     Player player = { glm::vec3{0.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
-    print(world.gpuStream.brickGrid);
+    print(world.brickGrid);
 
     GLuint screenVao = generate_vao(screenQuad);
 
@@ -167,11 +167,13 @@ int main() {
         player.rotate(pitch, yaw);
         player.move(dp);
 
+        world.update_world_center(player.position);
+
         glm::vec3 localCameraPos = camera.position - glm::vec3(world.voxelBaseCoord);
         glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);
-        std::cout << std::format("local camera position: {}, {}, {}\n", localCameraPos.x, localCameraPos.y, localCameraPos.z);
+        // std::cout << std::format("local camera position: {}, {}, {}\n", localCameraPos.x, localCameraPos.y, localCameraPos.z);
 
         glUniformMatrix4fv(inverseVPLocation, 1, GL_FALSE, (const GLfloat*)&inverseVP); 
         glUniform3fv(cameraPosLocation, 1, (const GLfloat*)&localCameraPos); 

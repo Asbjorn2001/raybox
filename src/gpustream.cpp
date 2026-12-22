@@ -1,164 +1,144 @@
 #include <cstring>
 #include <gpustream.h>
 
-GPUStream::GPUStream(
-        Channel<BrickmapRequest>& brickRequestCh,
-        Channel<BrickmapResponse>& brickResponseCh
-        ) : brickRequestCh(brickRequestCh), brickResponseCh(brickResponseCh) {
-    // TODO: make feedback buffer
-    // int size = 256;
-    // GLuint feedbackBuffer;
-    // GLbitfield readFlags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-    // glCreateBuffers(1, &feedbackBuffer);
-    // glNamedBufferStorage(feedbackBuffer, size, nullptr, readFlags);
-    // void* feedbackPtr = glMapNamedBufferRange(feedbackBuffer, 0, size, readFlags);
-    
-    // Initialize brickmap memory
-    for (GLuint i = 0; i < MAX_BRICKMAPS; i++)
-        freeSlots.push_back(i);
-
+GPUStream::GPUStream() {
     // Create brickmap buffer
     glCreateBuffers(1, &brickmapBuffer);
     glNamedBufferStorage(
         brickmapBuffer,
-        MAX_BRICKMAPS * sizeof(RawBrickmap),
+        brickmapAllocator.TOTAL_SIZE,
         nullptr,
         GL_DYNAMIC_STORAGE_BIT
     );
-    glBindBufferBase(
-            GL_SHADER_STORAGE_BUFFER,
-            0,
-            brickmapBuffer
-            );
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, brickmapBuffer);
 
-    // Create brick grid buffer
+    // Create brickgrid buffer
     glCreateBuffers(1, &brickGridBuffer);
     glNamedBufferStorage(
         brickGridBuffer,
-        sizeof(brickGrid),
+        sizeof(BrickGrid),
         nullptr,
         GL_DYNAMIC_STORAGE_BIT
     );
-    glBindBufferBase(
-        GL_SHADER_STORAGE_BUFFER,
-        1,
-        brickGridBuffer
-    );
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, brickGridBuffer);
 
     // Create voxel buffer
     glCreateBuffers(1, &voxelBuffer);
     glNamedBufferStorage(
         voxelBuffer,
-        voxels.TOTAL_SIZE,
+        voxelAllocator.TOTAL_SIZE,
         nullptr,
         GL_DYNAMIC_STORAGE_BIT
     );
-    glBindBufferBase(
-        GL_SHADER_STORAGE_BUFFER,
-        2,
-        voxelBuffer
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, voxelBuffer);
+
+    // Create feedback buffer
+    glCreateBuffers(1, &feedbackBuffer);
+    glNamedBufferStorage(
+        feedbackBuffer,
+        sizeof(FeedbackBuffer),
+        nullptr,
+        GL_DYNAMIC_STORAGE_BIT
     );
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, feedbackBuffer);
 } 
 
-GLuint GPUStream::allocate() {
-    if (freeSlots.empty())
+void GPUStream::process_feedback() {
+    // Wait for GPU to finish writing
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    
+    // Read feedback 
+    uint32_t count;
+    glGetNamedBufferSubData(
+            feedbackBuffer,
+            0,
+            sizeof(uint32_t),
+            &count
+            );
+
+    count = std::min<uint32_t>(count, MAX_FEEDBACK);
+
+    std::vector<uint32_t> indices(count);
+    if (count > 0) {
+        glGetNamedBufferSubData(
+            feedbackBuffer,
+            sizeof(uint32_t),
+            count * sizeof(uint32_t),
+            indices.data()
+        );
+    } 
+
+    // Reset count
+    uint32_t zero = 0;
+    glNamedBufferSubData(
+        feedbackBuffer,
+        0,
+        sizeof(uint32_t),
+        &zero
+    );
+
+    // Erase duplicates
+    std::sort(indices.begin(), indices.end());
+
+    indices.erase(
+        std::unique(indices.begin(), indices.end()),
+        indices.end()
+    );
+}
+
+GLuint GPUStream::upload_brickmap(Brickmap& brickmap) {
+    auto voxelResult = voxelAllocator.malloc(brickmap.voxels.size());
+    if (!voxelResult) {
+        // TODO: Handle full voxel pool
+        throw std::runtime_error("Voxel pool full");
+    }
+
+    size_t voxelOffset = *voxelResult;
+
+    auto brickmapResult = brickmapAllocator.malloc();
+    if (!brickmapResult) {
+        // TODO: Handle full brickmap pool
         throw std::runtime_error("Brickmap pool full");
+    }
 
-    auto index = freeSlots.back();
-    freeSlots.pop_back();
+    size_t brickmapOffset = *brickmapResult;
 
-    return index;
-}
-
-void GPUStream::deallocate(GLuint index) {
-    freeSlots.push_back(index);
-}
-
-// TODO: change voxel buffer to simply spit out offsets with no internal memory management
-void GPUStream::upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord) {
-    auto result = voxels.malloc(brickmap.voxels.size());
-    if (!result) return;
-
-    size_t offset = *result;
-
-    auto index = allocate();
     RawBrickmap rawBrickmap = {
         .solidMask = brickmap.solidMask,
-        .voxelPointer = static_cast<uint32_t>(offset),
+        .voxelPointer = static_cast<uint32_t>(voxelOffset),
         .lodColor = brickmap.lodColor,
     };
 
+    voxelPointers[brickmapOffset] = voxelOffset;
+
     glNamedBufferSubData(
         voxelBuffer,
-        offset * sizeof(Voxel),
+        voxelOffset * sizeof(Voxel),
         brickmap.voxels.size(),
         brickmap.voxels.data()
     );
 
     glNamedBufferSubData(
         brickmapBuffer,
-        index * sizeof(RawBrickmap),
+        brickmapOffset * sizeof(RawBrickmap),
         sizeof(RawBrickmap),
         (void*)&rawBrickmap
     );
 
-    brickmaps[index] = rawBrickmap;
-    gridReference[index] = gridCoord;
-    brickGrid[gridCoord] = BrickPointer::loaded(index);
+    return brickmapOffset;
 }
 
-void GPUStream::update_brickmap(GLuint index, Brickmap& brickmap) {
-    auto result = voxels.malloc(brickmap.voxels.size());
-    if (!result) return;
-
-    size_t offset = *result;
-
-    auto prev = brickmaps[index];
-    voxels.free(prev.voxelPointer);
-
-    RawBrickmap rawBrickmap = {
-        .solidMask = brickmap.solidMask,
-        .voxelPointer = static_cast<uint32_t>(offset),
-        .lodColor = brickmap.lodColor,
-    };
-
-    glNamedBufferSubData(
-        voxelBuffer,
-        offset,
-        brickmap.voxels.size(),
-        brickmap.voxels.data()
-    );
-
-    glNamedBufferSubData(
-        brickmapBuffer,
-        index * sizeof(RawBrickmap),
-        sizeof(RawBrickmap),
-        (void*)&rawBrickmap
-    );
+void GPUStream::delete_brickmap(GLuint brickmapPointer) {
+    size_t voxelPointer = voxelPointers[brickmapPointer];
+    voxelAllocator.free(voxelPointer);
+    brickmapAllocator.free(brickmapPointer);
 }
 
-// TODO: Account for grid coord offsets
-void GPUStream::delete_brickmap(GLuint index) {
-    auto brickmap = brickmaps[index];
-    voxels.free(brickmap.voxelPointer);
-    deallocate(index); 
-    brickGrid[gridReference[index]] = BrickPointer::unloaded(0);
-}
-
-void GPUStream::upload_brickgrid() {
+void GPUStream::upload_brickgrid(BrickGrid& brickGrid) {
     glNamedBufferSubData(
         brickGridBuffer,
         0,
         sizeof(BrickGrid),
         brickGrid.data()
     );
-}
-
-void GPUStream::update_grid(const glm::ivec3 &newZeroCoord) {
-    // TODO: Move implementation from World class
-}
-
-void GPUStream::update() {
-    // TODO: Check feedback buffer and issue requests
-    upload_brickgrid();
 }

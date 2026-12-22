@@ -38,11 +38,9 @@ struct ChunkGenerator {
 struct ChunkPool {
     std::list<Chunk> cache;
     ChunkGenerator generator;
-    std::unordered_map<glm::ivec3, std::queue<std::function<void()>>, IVec3Hash> loadCallbacks;
-    
-    Channel<ChunkRequest> chunkRequestCh;
-    Channel<ChunkResponse> chunkResponseCh;
 
+    std::unordered_map<glm::ivec3, bool, IVec3Hash> loadingChunks;
+    
     ChunkPool();
 
     Chunk* get(const glm::ivec3& chunkCoord);

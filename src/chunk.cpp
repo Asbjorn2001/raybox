@@ -54,34 +54,16 @@ Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
     return Chunk(chunkCoord, voxels);
 }
 
-ChunkPool::ChunkPool() : 
-    chunkRequestCh(256),
-    chunkResponseCh(256)
-{
-    /* std::jthread producer([this] {
-        while (true) {
-            if (chunkRequestCh.is_closed() || chunkResponseCh.is_closed()) break;
-
-            if (auto request = chunkRequestCh.try_receive()) {
-                ChunkResponse response(request->chunkCoord, load(request->chunkCoord));
-                while (chunkResponseCh.try_send(response) && !chunkResponseCh.is_closed()) {
-                    std::this_thread::yield();
-                }
-            } else {
-                std::this_thread::yield();
-            }
-        }
-    }); */
-}
+ChunkPool::ChunkPool() {}
 
 void ChunkPool::update() {
-    while (auto response = chunkResponseCh.try_receive()) {
-        if (cache.size() >= MAX_CHUNKS) {
-            cache.pop_back();
-        }
-
-        cache.emplace_front(response->chunk);
-    }
+    // while (auto response = chunkResponseCh.try_receive()) {
+    //     if (cache.size() >= MAX_CHUNKS) {
+    //         cache.pop_back();
+    //     }
+    //
+    //     cache.emplace_front(response->chunk);
+    // }
 }
 
 Chunk* ChunkPool::get(const glm::ivec3& chunkCoord) {

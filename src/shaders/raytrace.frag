@@ -35,6 +35,19 @@ layout(std430, binding = 2) buffer voxelBuffer {
     uint voxels[];
 };
 
+layout(std430, binding = 3) buffer feedbackBuffer {
+    uint count;
+    uint brickmapIndices[];
+};
+
+void requestBrickmap(uint brickmapIndex) {
+    uint index = atomicAdd(count, 1u);
+
+    if (index < brickmapIndices.length()) {
+        brickmapIndices[index] = brickmapIndex;
+    }
+}
+
 uint positionToIndex(vec3 position, uint dim) {
     return uint(position.z + dim * (position.y + dim * position.x));
 }
@@ -160,6 +173,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 hitPos += rayDir * tEntry.z;
             }
             if (!loaded) {
+                requestBrickmap(getBrickIndex(brickPointer));
                 hitPos = hitPos * BRICK_DIM + normal * epsilon;
                 return RayData(true, hitPos, brickCoord, normal);
             }

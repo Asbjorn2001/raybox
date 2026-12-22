@@ -3,21 +3,17 @@
 #include <common.h>
 #include <brickmap.h>
 #include "allocator.h"
-#include "channel.h"
 
-struct BrickmapRequest {
-    glm::ivec3 brickCoord;
-};
-
-struct BrickmapResponse {
-    glm::ivec3 brickCoord;
-    Brickmap brickmap;
-};
-
-constexpr int MAX_BRICKMAPS = 1024;
+constexpr int MAX_BRICKMAPS = 2048;
 constexpr size_t MAX_SETS = MAX_BRICKMAPS / 2;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
+constexpr size_t MAX_FEEDBACK = 256;
+
+struct FeedbackBuffer {
+    uint32_t count;
+    uint32_t brickmapIndices[MAX_FEEDBACK];
+};
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
@@ -30,32 +26,21 @@ struct GPUStream {
     GLuint brickGridBuffer;
     GLuint brickmapBuffer;
     GLuint voxelBuffer;
+    GLuint feedbackBuffer;
+    
+    // GPU allocators
+    FixedBlockAllocator<RawBrickmap, MAX_BRICKMAPS> brickmapAllocator;
+    SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxelAllocator;
 
-    Channel<BrickmapRequest>& brickRequestCh;
-    Channel<BrickmapResponse>& brickResponseCh;
+    // Maps brickmaps to their respective voxel pointers for deletion;
+    size_t voxelPointers[MAX_BRICKMAPS];
 
-    // World coord representing the current (0,0,0) of the grid.
-    glm::ivec3 zeroCoord;
+    GPUStream(); 
 
-    std::vector<GLuint> freeSlots;
-    RawBrickmap brickmaps[MAX_BRICKMAPS];
-    glm::ivec3 gridReference[MAX_BRICKMAPS];
-    BrickGrid brickGrid;
-    SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxels;
+    GLuint upload_brickmap(Brickmap& brickmap);
+    void delete_brickmap(GLuint brickmapPointer);
 
-    GPUStream(
-        Channel<BrickmapRequest>& brickmapRequests,
-        Channel<BrickmapResponse>& brickmapResponses
-    ); 
+    void upload_brickgrid(BrickGrid& brickGrid);
 
-    GLuint allocate();
-    void deallocate(GLuint index);
-
-    void update_grid(const glm::ivec3& newZeroCoord);
-    void update();
-
-    void upload_brickmap(Brickmap& brickmap, glm::ivec3 gridCoord);
-    void update_brickmap(GLuint index, Brickmap& brickmap);
-    void delete_brickmap(GLuint index);
-    void upload_brickgrid();
+    void process_feedback();
 };

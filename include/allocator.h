@@ -70,17 +70,17 @@ struct SetAllocator {
         return setIdx * MaxBlockSize + node->pointer;
     }
 
-    void free(size_t offset) {
-        if (offset >= TOTAL_SIZE)
+    void free(size_t pointer) {
+        if (pointer >= TOTAL_SIZE)
             return;
 
-        size_t setIdx = offset / MaxBlockSize;
+        size_t setIdx = pointer / MaxBlockSize;
         auto& set = sets[setIdx];
         if (!set) return;
         size_t idx = set->largest ? std::countr_zero(set->largest) - MIN_BIT : MAX_DEPTH;
 
         size_t setBase = setIdx * MaxBlockSize;
-        remove(set, offset - setBase);
+        remove(set, pointer - setBase);
         size_t newIdx = set ? std::countr_zero(set->largest) - MIN_BIT : MAX_DEPTH - 1;
 
         if (idx != newIdx) {
@@ -112,4 +112,32 @@ struct SetAllocator {
             i++;
         }
     }
+};
+
+template<typename T, size_t N>
+struct FixedBlockAllocator {
+    static constexpr size_t TOTAL_SIZE = N * sizeof(T);
+
+    FixedBlockAllocator() {
+        for (size_t i = 0; i < N; i++) {
+            freeSlots.push_back(i);
+        }
+    }
+
+    std::optional<size_t> malloc() {
+        if (freeSlots.empty())
+            return std::nullopt;
+
+        auto index = freeSlots.back();
+        freeSlots.pop_back();
+
+        return index;
+    }
+
+    void free(size_t pointer) {
+        freeSlots.push_back(pointer); 
+    }
+
+    private:
+    std::vector<size_t> freeSlots;
 };
