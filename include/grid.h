@@ -11,75 +11,74 @@ class GridSlice;
 template<typename T, size_t N>
 class Grid {
     private:
-        std::unique_ptr<T[]> grid;
+    std::unique_ptr<T[]> grid;
 
     public:
-        Grid() : grid(std::make_unique<T[]>(N * N * N)) {}
+    Grid() : grid(std::make_unique<T[]>(N * N * N)) {}
 
-        // Deep copy constructor
-        Grid(const Grid& other) : grid(std::make_unique<T[]>(N * N * N)) {
-            std::copy_n(other.grid.get(), N * N * N, grid.get());
-        }
+    // Deep copy constructor
+    Grid(const Grid& other) : grid(std::make_unique<T[]>(N * N * N)) {
+        std::copy_n(other.grid.get(), N * N * N, grid.get());
+    }
 
-        // Deep copy assignment
-        Grid& operator=(const Grid& other) {
-            if (this == &other)
-                return *this;
-
-            std::copy_n(other.grid.get(), N * N * N, grid.get());
-
+    // Deep copy assignment
+    Grid& operator=(const Grid& other) {
+        if (this == &other)
             return *this;
-        }
 
-        using value_type = T;
-        static const int AXIS = N; // Length of an axis
-        static const int PLANE = N * N; // Area of a plane
-        static const int VOLUME = N * N * N; // Total volume
-        static const int SIZE = VOLUME * sizeof(T);
+        std::copy_n(other.grid.get(), N * N * N, grid.get());
 
-        constexpr T& operator[](const glm::ivec3& coord) noexcept {
-            assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
-            return grid[coord.x * N * N + coord.y * N + coord.z];
-        }
+        return *this;
+    }
 
-        constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
-            assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
-            return grid[coord.x * N * N + coord.y * N + coord.z];
-        }
+    using value_type = T;
+    static const int AXIS = N; // Length of an axis
+    static const int PLANE = N * N; // Area of a plane
+    static const int VOLUME = N * N * N; // Total volume
+    static const int SIZE = VOLUME * sizeof(T);
 
-        constexpr GridSlice<T, N> slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
-            return GridSlice<T, N>(*this, start, end);
-        }
+    constexpr T& operator[](const glm::ivec3& coord) noexcept {
+        assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
+        return grid[coord.x * N * N + coord.y * N + coord.z];
+    }
 
-        constexpr T* data() const {
-            return grid.get();
-        }
+    constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
+        assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
+        return grid[coord.x * N * N + coord.y * N + coord.z];
+    }
 
-        /// Converts from a world coordinate to the inner coordinate of this grid type.
-        /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
-        static constexpr glm::ivec3 inner(const glm::ivec3& coord) {
-            auto inner = coord % AXIS;
-            inner.x = inner.x < 0 ? AXIS + inner.x : inner.x;
-            inner.y = inner.y < 0 ? AXIS + inner.y : inner.y;
-            inner.z = inner.z < 0 ? AXIS + inner.z : inner.z;
-            return inner;
-        }
+    constexpr GridSlice<T, N> slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
+        return GridSlice<T, N>(*this, start, end);
+    }
 
-        /// Convert a lower level coordinate to a higher level,
-        /// essentially expanding the coordinates system.
-        static constexpr glm::ivec3 upper(const glm::ivec3& coord) {
-            // Shift the coordinate if negative, to get the proper qudrant.
-            int x = coord.x - (coord.x < 0 ? AXIS : 0); 
-            int y = coord.y - (coord.y < 0 ? AXIS : 0); 
-            int z = coord.z - (coord.z < 0 ? AXIS : 0); 
-            return glm::ivec3{x, y, z} / AXIS;
-        }
+    constexpr T* data() const {
+        return grid.get();
+    }
 
-        /// Convert a higher level coordinate to the lower level of this grid.
-        static constexpr glm::ivec3 lower(const glm::ivec3& coord) {
-            return coord * AXIS; 
-        }
+    /// Converts from a world coordinate to the inner coordinate of this grid type.
+    /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
+    static constexpr glm::ivec3 inner(const glm::ivec3& coord) {
+        auto inner = coord % AXIS;
+        inner.x = inner.x < 0 ? AXIS + inner.x : inner.x;
+        inner.y = inner.y < 0 ? AXIS + inner.y : inner.y;
+        inner.z = inner.z < 0 ? AXIS + inner.z : inner.z;
+        return inner;
+    }
 
+    /// Convert a lower level coordinate to a higher level,
+    /// essentially expanding the coordinates system.
+    static constexpr glm::ivec3 upper(const glm::ivec3& coord) {
+        // Shift the coordinate if negative, to get the proper qudrant.
+        int x = coord.x - (coord.x < 0 ? AXIS : 0); 
+        int y = coord.y - (coord.y < 0 ? AXIS : 0); 
+        int z = coord.z - (coord.z < 0 ? AXIS : 0); 
+        return glm::ivec3{x, y, z} / AXIS;
+    }
+
+    /// Convert a higher level coordinate to the lower level of this grid.
+    static constexpr glm::ivec3 lower(const glm::ivec3& coord) {
+        return coord * AXIS; 
+    }
 };
 
 template<typename T, size_t N>
@@ -132,12 +131,12 @@ class GridSlice {
     G& grid;
     glm::ivec3 s;
     glm::ivec3 e;
-    
+
     public:
     GridSlice(G& grid, glm::ivec3 start, glm::ivec3 end) 
         : grid(grid), s(start), e(end) {
             assert((in_bounds(start, glm::ivec3{0}, glm::ivec3{N}) &&
-                    in_bounds(end, start, glm::ivec3{N})) &&
+                        in_bounds(end, start, glm::ivec3{N})) &&
                     "Invalid start and end coords for grid slice");
         }
 

@@ -2,7 +2,7 @@
 #include <gpustream.h>
 #include <ranges>
 
-GPUStream::GPUStream() {
+GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)) {
     // Create brickmap buffer
     glCreateBuffers(1, &brickmapBuffer);
     glNamedBufferStorage(
@@ -55,9 +55,9 @@ GPUStream::GPUStream() {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, requestFlagsBuffer);
 } 
 
-std::vector<glm::ivec3> GPUStream::process_feedback() {
+std::vector<glm::ivec3> GPUStream::fetch_feedback() {
     // Wait for GPU to finish writing
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    // glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BUFFER);
     
     // Read feedback 
     uint32_t count;
@@ -96,7 +96,7 @@ std::vector<glm::ivec3> GPUStream::process_feedback() {
 
 void GPUStream::reset_request_flags() {
     // Wait for GPU to be in sync
-    // glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+    // glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BUFFER);
 
     Bitset<BrickGrid::VOLUME> flags{};
     glNamedBufferSubData(
@@ -156,6 +156,8 @@ void GPUStream::delete_brickmap(GLuint brickmapPointer) {
 }
 
 void GPUStream::upload_brickgrid(BrickGrid& brickGrid) {
+    // glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BUFFER);
+
     glNamedBufferSubData(
         brickGridBuffer,
         0,

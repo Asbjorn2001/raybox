@@ -111,10 +111,7 @@ int main() {
     const GLint inverseVPLocation = glGetUniformLocation(program, "inverseVP");
     const GLint cameraPosLocation = glGetUniformLocation(program, "cameraPos");
     const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
-
-    // const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
-    // const GLint brickDimLocation = glGetUniformLocation(program, "BRICK_DIM");
-    // const GLint bitsetSizeLocation = glGetUniformLocation(program, "BITSET_SIZE");
+    const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
 
     while (!glfwWindowShouldClose(window)) {
         double time = glfwGetTime();
@@ -169,7 +166,7 @@ int main() {
 
         world.update(player.position);
 
-        glm::vec3 localCameraPos = camera.position - glm::vec3(world.baseVoxelCoord);
+        glm::vec3 localCameraPos = camera.position - glm::vec3(world.base_coord());
         glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);
@@ -179,13 +176,12 @@ int main() {
         glUniform3fv(cameraPosLocation, 1, (const GLfloat*)&localCameraPos); 
         glUniform2fv(screenSizeLocation, 1, (const GLfloat*)&screenSize); 
 
-        // Set constants
-        // glUniform1i(gridDimLocation, BRICK2WORLD);
-        // glUniform1i(brickDimLocation, VOXEL2BRICK);
-        // glUniform1i(bitsetSizeLocation, Brickmap::BITSET_SIZE);
+        // Set render distance
+        glUniform1ui(gridDimLocation, BRICK2WORLD);
 
         glBindVertexArray(screenVao);
         glDrawArrays(GL_TRIANGLES, 0, screenQuad.size());
+        // glFinish();
 
         glfwSwapBuffers(window);
         glfwPollEvents();

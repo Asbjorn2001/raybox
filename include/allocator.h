@@ -1,3 +1,5 @@
+#pragma once
+
 #include "common.h"
 #include <bit>
 #include <cstdint>
@@ -16,19 +18,16 @@ BuddyNode* add(BuddyNode*& root, size_t size, size_t minBlockSize, size_t maxBlo
 BuddyNode* remove(BuddyNode*& root, size_t pointer);
 
 template<size_t Sets, size_t MinBlockSize, size_t MaxBlockSize>
-struct SetAllocator {
-    static_assert(MaxBlockSize >= MinBlockSize);
+class SetAllocator {
     // Only allow powers of two
     static_assert(std::has_single_bit(MinBlockSize) && std::has_single_bit(MaxBlockSize));
+    static_assert(MaxBlockSize >= MinBlockSize);
 
+    public:
     static constexpr size_t MIN_BIT = std::bit_width(MinBlockSize - 1);
     static constexpr size_t MAX_BIT = std::bit_width(MaxBlockSize - 1);
     static constexpr size_t MAX_DEPTH = MAX_BIT - MIN_BIT + 1;
     static constexpr size_t TOTAL_SIZE = Sets * MaxBlockSize;
-
-    BuddyNode* sets[Sets];
-    std::unordered_set<size_t> largestTable[MAX_DEPTH + 1];
-    uint64_t availableMask{0};
 
     SetAllocator() {
         for (int setIdx = 0; setIdx < Sets; setIdx++) {
@@ -112,10 +111,16 @@ struct SetAllocator {
             i++;
         }
     }
+
+    private:
+    BuddyNode* sets[Sets];
+    std::unordered_set<size_t> largestTable[MAX_DEPTH + 1];
+    uint64_t availableMask{0};
 };
 
 template<typename T, size_t N>
-struct FixedBlockAllocator {
+class FixedBlockAllocator {
+    public:
     static constexpr size_t TOTAL_SIZE = N * sizeof(T);
 
     FixedBlockAllocator() {
@@ -134,8 +139,10 @@ struct FixedBlockAllocator {
         return index;
     }
 
-    void free(size_t pointer) {
-        freeSlots.push_back(pointer); 
+    void free(size_t index) {
+        assert(index >= 0 && index < N);
+        assert(std::find(freeSlots.begin(), freeSlots.end(), index) == freeSlots.end());
+        freeSlots.push_back(index); 
     }
 
     private:

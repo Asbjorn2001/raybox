@@ -20,18 +20,23 @@ struct Chunk {
     bool has_geometry();
 };
 
-constexpr int MAX_CHUNKS = CHUNK2WORLD * 64;
+constexpr int MAX_CHUNKS = CHUNK2WORLD * CHUNK2WORLD * CHUNK2WORLD / 2;
 
-struct ChunkGenerator {
+class ChunkGenerator {
+    private:
+
+    public:
     Chunk generate(glm::ivec3 chunkCoord);
 };
 
-struct ChunkPool {
-    using CacheEntry = struct {
+class ChunkPool {
+    struct CacheEntry {
         std::shared_future<std::shared_ptr<Chunk>> future;
         std::list<glm::ivec3>::iterator lruIt;
     };
 
+    private:
+    // Cache objects
     std::unordered_map<glm::ivec3, CacheEntry, IVec3Hash> chunks;
     std::list<glm::ivec3> lru;
 
@@ -40,14 +45,15 @@ struct ChunkPool {
     // Chunk generating workers
     WorkerPool workers{4};
 
-    ChunkPool();
-
-    std::shared_future<std::shared_ptr<Chunk>> get(const glm::ivec3& chunkCoord);
-    void update();
-
-    private:
     Chunk load(const glm::ivec3& chunkCoord);
     void evict();
 
     std::mutex cacheMutex;
+
+    public:
+    ChunkPool();
+
+    /// get a future to the chunk at this chunk coordinate
+    std::shared_future<std::shared_ptr<Chunk>> get(const glm::ivec3& chunkCoord);
+
 };

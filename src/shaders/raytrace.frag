@@ -12,7 +12,7 @@ uniform vec3 cameraPos;
 uniform vec2 screenSize;
 
 // Constants
-const uint GRID_DIM = 64;
+uniform uint GRID_DIM;
 const uint BRICK_DIM = 8;
 const uint BITSET_SIZE = 512 / 32;
 const float epsilon = 1e-9;

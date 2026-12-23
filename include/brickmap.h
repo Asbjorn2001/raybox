@@ -31,11 +31,10 @@ struct Brickmap {
     void set(const glm::ivec3& localCoord, Voxel voxel);
     Voxel remove(const glm::ivec3& localCoord);
     bool has_geometry() const;
-    uint32_t lod_color() const;
-
-    friend Brickmap preprocess(const Brickmap& brickmap);
-    friend void print(const Brickmap& brickmap);
 };
+
+Brickmap preprocess(const Brickmap& brickmap);
+void print(const Brickmap& brickmap);
 
 struct RawBrickmap {
     Bitset<Brickmap::VOLUME> solidMask;
@@ -43,9 +42,8 @@ struct RawBrickmap {
     uint32_t lodColor;
 };
 
-
 struct BrickPointer {
-    uint32_t bits;
+    uint32_t bits = 1; // Defaults to unloaded + geometry
 
     static BrickPointer empty() {
         return BrickPointer(0);

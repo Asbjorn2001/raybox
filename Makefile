@@ -1,5 +1,5 @@
 CXX = g++
-CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP #-g -fsanitize=address
+CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP -g -fsanitize=address
 
 BIN = raybox
 LIB = -lglfw

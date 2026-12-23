@@ -56,16 +56,6 @@ Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
 
 ChunkPool::ChunkPool() {}
 
-void ChunkPool::update() {
-    // while (auto response = chunkResponseCh.try_receive()) {
-    //     if (cache.size() >= MAX_CHUNKS) {
-    //         cache.pop_back();
-    //     }
-    //
-    //     cache.emplace_front(response->chunk);
-    // }
-}
-
 void ChunkPool::evict() {
     while (chunks.size() > MAX_CHUNKS) {
         bool removed = false;
