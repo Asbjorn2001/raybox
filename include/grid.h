@@ -68,11 +68,11 @@ class Grid {
     /// Convert a lower level coordinate to a higher level,
     /// essentially expanding the coordinates system.
     static constexpr glm::ivec3 upper(const glm::ivec3& coord) {
-        // Shift the coordinate if negative, to get the proper qudrant.
-        int x = coord.x - (coord.x < 0 ? AXIS : 0); 
-        int y = coord.y - (coord.y < 0 ? AXIS : 0); 
-        int z = coord.z - (coord.z < 0 ? AXIS : 0); 
-        return glm::ivec3{x, y, z} / AXIS;
+        return {
+            floor_div(coord.x, AXIS),
+            floor_div(coord.y, AXIS),
+            floor_div(coord.z, AXIS),
+        };
     }
 
     /// Convert a higher level coordinate to the lower level of this grid.

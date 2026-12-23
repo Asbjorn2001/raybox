@@ -1,22 +1,27 @@
 #pragma once
 
 #include "common.h"
+#include <glm/vector_relational.hpp>
 
 std::string file2string(const std::string filePath); 
 
 /// Inclusive bounds check
-inline bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
-    return (v.x >= l.x && v.y >= l.y && v.z >= l.z &&
-            v.x <= h.x && v.y <= h.y && v.z <= h.z);
+inline constexpr bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
+    return glm::all(glm::greaterThanEqual(v, l)) &&
+           glm::all(glm::lessThanEqual(v, h));
+}
+
+inline constexpr int floor_div(int a, int b) {
+    return (a >= 0) ? (a / b) : -(( -a + b - 1) / b); // floor(a/b)
 }
 
 template<size_t N>
-inline size_t coord2index(const glm::ivec3& coord) {
+inline constexpr size_t coord2index(const glm::ivec3& coord) {
     return coord.z + N * (coord.y + N * coord.x);
 }
 
 template<size_t N>
-inline glm::ivec3 index2coord(size_t index) {
+inline constexpr glm::ivec3 index2coord(size_t index) {
     return {
         index / (N * N),
         (index / N) % N,

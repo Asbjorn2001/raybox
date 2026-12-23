@@ -170,7 +170,6 @@ int main() {
         glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);
-        // std::cout << std::format("local camera position: {}, {}, {}\n", localCameraPos.x, localCameraPos.y, localCameraPos.z);
 
         glUniformMatrix4fv(inverseVPLocation, 1, GL_FALSE, (const GLfloat*)&inverseVP); 
         glUniform3fv(cameraPosLocation, 1, (const GLfloat*)&localCameraPos); 
@@ -181,7 +180,6 @@ int main() {
 
         glBindVertexArray(screenVao);
         glDrawArrays(GL_TRIANGLES, 0, screenQuad.size());
-        // glFinish();
 
         glfwSwapBuffers(window);
         glfwPollEvents();

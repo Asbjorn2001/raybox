@@ -37,11 +37,9 @@ class World {
     // Brickmap workers
     WorkerPool workers{4};
 
-    std::list<BrickmapEntry> brickmapFutures;
-    std::unordered_set<glm::ivec3, IVec3Hash> requestedBrickmaps;
+    std::list<BrickmapEntry> brickmapRequests;
 
     void update_world_center(const glm::ivec3& worldCenter);
-    Brickmap& get_brickmap(const glm::ivec3& brickCoord);
 
     public:
     World(const glm::ivec3& worldCenter);

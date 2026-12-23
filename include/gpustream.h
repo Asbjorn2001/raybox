@@ -10,7 +10,6 @@ constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 constexpr size_t MAX_FEEDBACK = 256;
 
-
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
 // Check for brickmap requests from GPU and forward these.
@@ -44,7 +43,7 @@ class GPUStream {
     void delete_brickmap(GLuint brickmapPointer);
 
     void upload_brickgrid(BrickGrid& brickGrid);
-    void reset_request_flags();
+    void upload_request_flags(Bitset<BrickGrid::VOLUME>& flags);
 
     std::vector<glm::ivec3> fetch_feedback();
 
