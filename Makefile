@@ -1,5 +1,9 @@
 CXX = g++
-CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP -g -fsanitize=address
+CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP
+
+# TODO: Implement debug and release commands
+DEBUG = -g -fsanitize=address
+RELEASE = -O2 -DNDEBUG
 
 BIN = raybox
 LIB = -lglfw

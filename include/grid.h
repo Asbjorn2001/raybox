@@ -37,6 +37,7 @@ class Grid {
     static const int VOLUME = N * N * N; // Total volume
     static const int SIZE = VOLUME * sizeof(T);
 
+    // Index using coord
     constexpr T& operator[](const glm::ivec3& coord) noexcept {
         assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
         return grid[coord.x * N * N + coord.y * N + coord.z];
@@ -45,6 +46,17 @@ class Grid {
     constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
         assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
         return grid[coord.x * N * N + coord.y * N + coord.z];
+    }
+
+    // Index using flat index
+    constexpr const T& operator[](const size_t idx) const noexcept {
+        assert(idx >= 0 && idx < VOLUME);
+        return grid[idx];
+    }
+
+    constexpr const T& operator[](const size_t idx) noexcept {
+        assert(idx >= 0 && idx < VOLUME);
+        return grid[idx];
     }
 
     constexpr GridSlice<T, N> slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
@@ -140,6 +152,7 @@ class GridSlice {
                     "Invalid start and end coords for grid slice");
         }
 
+    // TODO: Implement using flat index, and optimize it when slice is the full grid...
     struct Iterator {
         using iterator_category = std::forward_iterator_tag;
         using difference_type   = void;

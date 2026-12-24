@@ -113,12 +113,15 @@ void World::update(const glm::ivec3& worldCenter) {
         });
     }
 
+    // TODO: Optmize by shifting the grid, instead of iterating it all
     // 3. Update center and brickgrid based on world center
     auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
     auto newChunkBaseCoord = centerChunkCoord - CHUNK2WORLD / 2; 
     if (newChunkBaseCoord != baseChunkCoord) {
+        auto start = std::chrono::steady_clock::now();
+
         // From new base -> old base
-        auto diff = baseChunkCoord - newChunkBaseCoord;
+        auto diff = (baseChunkCoord - newChunkBaseCoord) * BRICK2CHUNK;
 
         // Update world base
         baseChunkCoord = newChunkBaseCoord;
@@ -128,7 +131,7 @@ void World::update(const glm::ivec3& worldCenter) {
         // Create a new brickgrid
         BrickGrid newBrickGrid;
         for (auto [oldLocal, oldPointer] : enumerate3d(brickGrid.slice())) {
-            auto newLocal = oldLocal + diff * BRICK2CHUNK;
+            auto newLocal = oldLocal + diff;
             if (in_bounds(newLocal, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
                 newBrickGrid[newLocal] = oldPointer;
             } else {
@@ -143,6 +146,10 @@ void World::update(const glm::ivec3& worldCenter) {
 
         gridIsDirty = true;
         gridMoved = true;
+
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        std::cout << std::format("Brickgrid update time: {}us\n", duration.count());
     }
 
     // 4. Update GPU data
@@ -152,6 +159,8 @@ void World::update(const glm::ivec3& worldCenter) {
 
     // Rebuild request flags if grid moved, to avoid duplicate requests
     if (gridMoved) {
+        auto start = std::chrono::steady_clock::now();
+
         Bitset<BrickGrid::VOLUME> flags;
         for (const auto& e : brickmapRequests) {
             auto world = e.baseBrickCoord + e.localBrickCoord;
@@ -161,6 +170,10 @@ void World::update(const glm::ivec3& worldCenter) {
             }
         }
         gpuStream.upload_request_flags(flags);
+
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        std::cout << std::format("Request flags update time: {}us\n", duration.count());
     }
 
     // Delete brickmaps at last

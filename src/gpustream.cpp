@@ -111,7 +111,7 @@ GLuint GPUStream::upload_brickmap(Brickmap& brickmap) {
 
     auto brickmapResult = brickmapAllocator.malloc();
     if (!brickmapResult) {
-        // TODO: Handle full brickmap pool
+        // TODO: Handle full brickmap pool (free voxel pointer)
         throw std::runtime_error("Brickmap pool full");
     }
 
