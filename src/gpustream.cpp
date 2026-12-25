@@ -142,10 +142,10 @@ GLuint GPUStream::upload_brickmap(Brickmap& brickmap) {
     return brickmapOffset;
 }
 
-void GPUStream::delete_brickmap(GLuint brickmapPointer) {
-    size_t voxelPointer = voxelPointers[brickmapPointer];
+void GPUStream::delete_brickmap(GLuint pointer) {
+    size_t voxelPointer = voxelPointers[pointer];
     voxelAllocator.free(voxelPointer);
-    brickmapAllocator.free(brickmapPointer);
+    brickmapAllocator.free(pointer);
 }
 
 void GPUStream::upload_brickgrid(BrickGrid& brickGrid) {
@@ -155,4 +155,13 @@ void GPUStream::upload_brickgrid(BrickGrid& brickGrid) {
         BrickGrid::SIZE,
         brickGrid.data()
     );
+}
+
+void GPUStream::upload_brick_pointer(BrickPointer pointer, size_t index) {
+     glNamedBufferSubData(
+         brickGridBuffer,
+         index * sizeof(BrickPointer),
+         sizeof(BrickPointer),
+         &pointer
+     );
 }

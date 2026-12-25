@@ -15,19 +15,28 @@ inline constexpr int floor_div(int a, int b) {
     return (a >= 0) ? (a / b) : -(( -a + b - 1) / b); // floor(a/b)
 }
 
+inline constexpr size_t coord2index(const glm::ivec3& coord, unsigned int dim) {
+    return coord.z + dim * (coord.y + dim * coord.x);
+}
+
+inline constexpr glm::ivec3 index2coord(size_t index, unsigned int dim) {
+    return {
+        index / (dim * dim),
+        (index / dim) % dim,
+        index % dim,
+    };
+}
+
 template<size_t N>
 inline constexpr size_t coord2index(const glm::ivec3& coord) {
-    return coord.z + N * (coord.y + N * coord.x);
+    return coord2index(coord, N);
 }
 
 template<size_t N>
 inline constexpr glm::ivec3 index2coord(size_t index) {
-    return {
-        index / (N * N),
-        (index / N) % N,
-        index % N,
-    };
+    return index2coord(index, N);
 }
+
 
 template<typename T>
 concept Streamable = requires(std::ostream& os, const T& value) {

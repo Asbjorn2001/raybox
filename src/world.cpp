@@ -1,11 +1,5 @@
 #include "world.h"
-#include "brickmap.h"
 
-// Brickmap& World::get_brickmap(const glm::ivec3& brickCoord) {
-//     auto chunk = chunks.get(Chunk::BrickGrid::upper(brickCoord)).get();
-//     return chunk->brickGrid[Chunk::BrickGrid::inner(brickCoord)];
-// }
-//
 World::World(const glm::ivec3& worldCenter) {
     auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
 
@@ -44,14 +38,13 @@ Voxel World::remove(const glm::ivec3& worldCoord) {
 }
 
 void World::update(const glm::ivec3& worldCenter) {
-    // Pointers to brickmaps to delete after bricgrid update
+    // Pointers to brickmaps to delete after brickgrid update
     std::vector<uint32_t> brickmapsToDelete;
-    bool gridIsDirty = false;
-    bool gridMoved = false;
+    std::vector<glm::ivec3> dirtyGridCoords;
 
     // 1. Check all ready futures, and upload brickmaps
     size_t processed = 0;
-    for (auto it = brickmapRequests.begin(); it != brickmapRequests.end() && processed < MAX_FEEDBACK * 2;) {
+    for (auto it = brickmapRequests.begin(); it != brickmapRequests.end() && processed < MAX_FEEDBACK * 4;) {
         if (it->future.wait_for(std::chrono::seconds(0))
                 != std::future_status::ready) {
             ++it;
@@ -62,11 +55,8 @@ void World::update(const glm::ivec3& worldCenter) {
 
         Brickmap brickmap = entry.future.get();
 
-        // From old base -> new base
-        auto delta = baseBrickCoord - entry.baseBrickCoord;
-
-        // Move in opposite direction of the base
-        auto newLocal = entry.localBrickCoord + delta;
+        // Compute new local from world brick coord
+        auto newLocal = entry.brickCoord - baseBrickCoord;
 
         if (in_bounds(
                     newLocal,
@@ -83,7 +73,7 @@ void World::update(const glm::ivec3& worldCenter) {
             } else {
                 brickGrid[newLocal] = BrickPointer::empty();
             }
-            gridIsDirty = true;
+            dirtyGridCoords.push_back(newLocal);
         }
 
         // Delete from request buffer
@@ -101,8 +91,7 @@ void World::update(const glm::ivec3& worldCenter) {
         auto promise = std::make_shared<std::promise<Brickmap>>();
 
         brickmapRequests.push_front(BrickmapEntry{
-            localBrickCoord,
-            baseBrickCoord,
+            brickCoord,
             promise->get_future()
         });
 
@@ -115,13 +104,12 @@ void World::update(const glm::ivec3& worldCenter) {
         });
     }
 
-    // TODO: Optmize by shifting the grid in memory, instead of iterating it all
+    // TODO: Default pointers to unloaded with no geometry, and check for geometry and LOD color after a chunk load.
     // 3. Update center and brickgrid based on world center
+    bool gridMoved = false;
     auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
     auto newChunkBaseCoord = centerChunkCoord - CHUNK2WORLD / 2; 
     if (newChunkBaseCoord != baseChunkCoord) {
-        auto start = std::chrono::steady_clock::now();
-
         // From old base -> new base
         auto delta = (newChunkBaseCoord - baseChunkCoord) * BRICK2CHUNK;
 
@@ -131,96 +119,35 @@ void World::update(const glm::ivec3& worldCenter) {
         baseVoxelCoord = baseBrickCoord * VOXEL2BRICK;
 
         // Shift grid in the opposite direction of the base shift, and free out-of-bounds brickmaps
-        auto deleted = brickGrid.shift(-delta);
-        for (BrickPointer p : deleted) {
-            if (p.is_loaded())
-                brickmapsToDelete.push_back(p.pointer());
+        for (BrickPointer deletedPointer : brickGrid.shift(-delta)) {
+            if (deletedPointer.is_loaded())
+                brickmapsToDelete.push_back(deletedPointer.pointer());
         }
 
-        // Create a new brickgrid
-        // BrickGrid newBrickGrid;
-        // for (auto [oldLocal, oldPointer] : enumerate3d(brickGrid.slice())) {
-        //     // Move pointers in opposite direction of the grid
-        //     auto newLocal = oldLocal - delta;
-        //     if (in_bounds(newLocal, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
-        //         newBrickGrid[newLocal] = oldPointer;
-        //     } else {
-        //         if (oldPointer.is_loaded()) {
-        //             brickmapsToDelete.push_back(oldPointer.pointer());
-        //         }
-        //     }
-        // }
-        //
-        // // Update brickgrid
-        // brickGrid = newBrickGrid;
-
-        gridIsDirty = true;
         gridMoved = true;
-
-        auto end = std::chrono::steady_clock::now();
-        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-        std::cout << std::format("Brickgrid update time: {}us\n", duration.count());
     }
 
     // 4. Update GPU data
-    // Upload brickgrid if dirty
-    // // TODO: Optimize by only uploading dirty pointers
-    if (gridIsDirty) 
-        gpuStream.upload_brickgrid(brickGrid);
-
     // Rebuild request flags if grid moved, to avoid duplicate requests
     if (gridMoved) {
-        auto start = std::chrono::steady_clock::now();
-
         Bitset<BrickGrid::VOLUME> flags;
         for (const auto& e : brickmapRequests) {
-            auto world = e.baseBrickCoord + e.localBrickCoord;
-            auto local = world - baseBrickCoord;
-            if (in_bounds(local, glm::ivec3{0}, glm::ivec3{BRICK2WORLD - 1})) {
-                flags.set(coord2index<BRICK2WORLD>(local));    
+            auto newLocal = e.brickCoord - baseBrickCoord;
+            if (in_bounds(newLocal, glm::ivec3{0}, glm::ivec3{BRICK2WORLD - 1})) {
+                flags.set(coord2index<BRICK2WORLD>(newLocal));    
             }
         }
-        gpuStream.upload_request_flags(flags);
 
-        auto end = std::chrono::steady_clock::now();
-        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-        std::cout << std::format("Request flags update time: {}us\n", duration.count());
+        // Upload the entire shifted brickgrid, and the updated request flags
+        gpuStream.upload_brickgrid(brickGrid);
+        gpuStream.upload_request_flags(flags);
+    } else { // Otherwise only upload the dirty brick pointers
+        for (auto coord : dirtyGridCoords) {
+            gpuStream.upload_brick_pointer(brickGrid[coord], coord2index<BrickGrid::AXIS>(coord));
+        } 
     }
 
     // Delete brickmaps at last
     for (uint32_t pointer : brickmapsToDelete) 
         gpuStream.delete_brickmap(pointer);
-}
-
-void World::update_world_center(const glm::ivec3& worldCenter) {
-    auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
-    auto newChunkBaseCoord = centerChunkCoord - CHUNK2WORLD / 2; 
-    if (newChunkBaseCoord != baseChunkCoord) {
-        auto diff = baseChunkCoord - newChunkBaseCoord;
-
-        // Update world base
-        baseChunkCoord = newChunkBaseCoord;
-        baseBrickCoord = baseChunkCoord * BRICK2CHUNK;
-        baseVoxelCoord = baseBrickCoord * VOXEL2BRICK;
-
-        // Create a new brickgrid
-        std::vector<uint32_t> brickmapsToDelete;
-        BrickGrid newBrickGrid;
-        for (auto [oldLocal, oldPointer] : enumerate3d(brickGrid.slice())) {
-            auto newLocal = oldLocal + diff * BRICK2CHUNK;
-            if (in_bounds(newLocal, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
-                newBrickGrid[newLocal] = oldPointer;
-            } else {
-                if (oldPointer.is_loaded()) {
-                    brickmapsToDelete.push_back(oldPointer.pointer());
-                }
-            }
-        }
-
-        // Update brickgrid, then delete out-of-range brickmaps
-        brickGrid = newBrickGrid;
-        for (uint32_t pointer : brickmapsToDelete) {
-            gpuStream.delete_brickmap(pointer);
-        }
-    }
 }

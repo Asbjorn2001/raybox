@@ -1,12 +1,5 @@
 #include "chunk.h"
 
-Chunk::Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : chunkCoord(chunkCoord) {
-    for (auto [brickCoord, brickmap] : enumerate3d(brickGrid.slice())) {
-        auto base = brickCoord * VOXEL2BRICK;
-        brickmap = Brickmap(voxels.slice(base, base + VOXEL2BRICK));
-    }
-}
-
 Voxel Chunk::get(const glm::ivec3& localCoord) {
     auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
     auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
@@ -29,7 +22,7 @@ Voxel Chunk::remove(const glm::ivec3& localCoord) {
 }
 
 bool Chunk::has_geometry() {
-    for (auto& brickmap : brickGrid.slice()){
+    for (auto& brickmap : brickGrid.box_slice()){
         if (brickmap.has_geometry())
             return true;
     }

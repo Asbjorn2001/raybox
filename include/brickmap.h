@@ -19,10 +19,10 @@ struct Brickmap {
     Brickmap() = default;
 
     template<size_t N>
-    Brickmap(GridSlice<Voxel, N> voxels) {
-        for (const auto& [pos, voxel] : enumerate3d(voxels)) {
+    Brickmap(BoxSlice<Voxel, N> voxels) {
+        for (const auto& [coord, voxel] : enumerate3d(voxels)) {
             if (voxel.value != 0) {
-                set(pos, voxel);
+                set(coord, voxel);
             }
         }
     }

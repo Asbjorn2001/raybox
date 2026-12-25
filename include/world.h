@@ -17,8 +17,7 @@ class World {
     using ChunkGrid = Grid<Chunk, CHUNK2WORLD>;
     using BrickGrid = Grid<BrickPointer, BRICK2WORLD>;
     struct BrickmapEntry {
-        glm::ivec3 localBrickCoord;
-        glm::ivec3 baseBrickCoord;
+        glm::ivec3 brickCoord;
         std::future<Brickmap> future;
     };
 
@@ -38,8 +37,6 @@ class World {
     WorkerPool workers{4};
 
     std::list<BrickmapEntry> brickmapRequests;
-
-    void update_world_center(const glm::ivec3& worldCenter);
 
     public:
     World(const glm::ivec3& worldCenter);

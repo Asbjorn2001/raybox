@@ -3,7 +3,7 @@ DEBUG = -g -fsanitize=address
 RELEASE = -O2 -DNDEBUG
 
 CXX = g++
-CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP $(DEBUG)
+CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP $(RELEASE)
 
 
 BIN = raybox

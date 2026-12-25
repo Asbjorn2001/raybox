@@ -12,7 +12,14 @@ struct Chunk {
     BrickGrid brickGrid;
     glm::ivec3 chunkCoord;
 
-    Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels);
+    Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : chunkCoord(chunkCoord) {
+        auto slice = brickGrid.flat_slice();
+        for (auto [index, brickmap] : std::views::enumerate(slice)) {
+            auto brickCoord = index2coord<BrickGrid::AXIS>(index); 
+            auto base = brickCoord * VOXEL2BRICK;
+            brickmap = Brickmap(voxels.box_slice(base, base + VOXEL2BRICK));
+        }
+    }
 
     Voxel get(const glm::ivec3& localCoord);
     void set(const glm::ivec3& localCoord, Voxel voxel);

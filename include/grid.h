@@ -7,19 +7,29 @@
 #include <iomanip>
 
 template<typename T, size_t N>
-class GridSlice;
+class BoxSlice;
+
+template<typename T, size_t N>
+class FlatSlice;
 
 template<typename T, size_t N>
 class Grid {
+    using value_type = T;
+
     private:
     std::unique_ptr<T[]> grid;
 
     public:
-    Grid() : grid(std::make_unique<T[]>(N * N * N)) {}
+    static const int AXIS = N; // Length of an axis
+    static const int PLANE = N * N; // Area of a side
+    static const int VOLUME = N * N * N; // Total volume of the box
+    static const int SIZE = VOLUME * sizeof(T);
+
+    Grid() : grid(std::make_unique<T[]>(VOLUME)) {}
 
     // Deep copy constructor
-    Grid(const Grid& other) : grid(std::make_unique<T[]>(N * N * N)) {
-        std::copy_n(other.grid.get(), N * N * N, grid.get());
+    Grid(const Grid& other) : grid(std::make_unique<T[]>(VOLUME)) {
+        std::copy_n(other.grid.get(), VOLUME, grid.get());
     }
 
     // Deep copy assignment
@@ -27,16 +37,11 @@ class Grid {
         if (this == &other)
             return *this;
 
-        std::copy_n(other.grid.get(), N * N * N, grid.get());
+        std::copy_n(other.grid.get(), VOLUME, grid.get());
 
         return *this;
     }
 
-    using value_type = T;
-    static const int AXIS = N; // Length of an axis
-    static const int PLANE = N * N; // Area of a plane
-    static const int VOLUME = N * N * N; // Total volume
-    static const int SIZE = VOLUME * sizeof(T);
 
     // Index using coord
     constexpr T& operator[](const glm::ivec3& coord) noexcept {
@@ -50,18 +55,22 @@ class Grid {
     }
 
     // Index using flat index
+    constexpr T& operator[](const size_t idx) noexcept {
+        assert(idx >= 0 && idx < VOLUME);
+        return grid[idx];
+    }
+
     constexpr const T& operator[](const size_t idx) const noexcept {
         assert(idx >= 0 && idx < VOLUME);
         return grid[idx];
     }
 
-    constexpr const T& operator[](const size_t idx) noexcept {
-        assert(idx >= 0 && idx < VOLUME);
-        return grid[idx];
+    constexpr BoxSlice<T, N> box_slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
+        return BoxSlice<T, N>(*this, start, end);
     }
 
-    constexpr GridSlice<T, N> slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
-        return GridSlice<T, N>(*this, start, end);
+    constexpr FlatSlice<T, N> flat_slice(size_t start = 0, size_t end = VOLUME) {
+        return FlatSlice<T, N>(*this, start, end);
     }
 
     constexpr T* data() const {
@@ -93,8 +102,8 @@ class Grid {
         return coord * AXIS; 
     }
 
-    /// Shifts the grid in the direction of delta, setting out-of-bounds values to default,
-    /// while returning all previous values.
+    /// Shifts the grid in the direction of delta, setting out-of-bounds values to default values,
+    /// returning all deleted values.
     std::vector<T> shift(const glm::ivec3& d) {
         auto dst = std::make_unique<T[]>(VOLUME);
         std::vector<T> deleted;
@@ -144,20 +153,20 @@ void print(const Grid<T, N>& grid) {
     const int indexWidth = std::to_string(N - 1).size();
     constexpr int cellWidth = 3;
 
-    for (int x = 0; x < N; x++) {
+    for (int x = 0; x < N; ++x) {
         std::cout << "\nSlice x = " << x << "\n";
 
         std::cout << std::setw(indexWidth + 6) << "z ->";
 
-        for (int z = 0; z < N; z++)
+        for (int z = 0; z < N; ++z)
             std::cout << std::setw(cellWidth) << z;
 
         std::cout << "\n";
 
-        for (int y = 0; y < N; y++) {
+        for (int y = 0; y < N; ++y) {
             std::cout << "y = " << std::setw(indexWidth) << y << " |";
 
-            for (int z = 0; z < N; z++)
+            for (int z = 0; z < N; ++z)
                 std::cout << std::setw(cellWidth) << grid[{x, y, z}];
 
             std::cout << "\n";
@@ -168,9 +177,9 @@ void print(const Grid<T, N>& grid) {
 template<typename T, size_t N, size_t M>
 Grid<T, M> subgrid(const Grid<T, N>& grid, glm::ivec3 startCoord) {
     Grid<T, M> subGrid;
-    for (int x = startCoord.x; x < M; x++) {
-        for (int y = startCoord.y; y < M; y++) {
-            for (int z = startCoord.z; z < M; z++) {
+    for (int x = startCoord.x; x < M; ++x) {
+        for (int y = startCoord.y; y < M; ++y) {
+            for (int z = startCoord.z; z < M; ++z) {
                 glm::ivec3 position{x, y, z};
                 subGrid[position - startCoord] = grid[position];
             }
@@ -180,24 +189,22 @@ Grid<T, M> subgrid(const Grid<T, N>& grid, glm::ivec3 startCoord) {
 }
 
 template<typename T, size_t N>
-class GridSlice {
+class BoxSlice {
     using G = Grid<T, N>;
     using value_type = T;
 
     private:
     G& grid;
-    glm::ivec3 s;
-    glm::ivec3 e;
+    const glm::ivec3 s;
+    const glm::ivec3 e;
 
     public:
-    GridSlice(G& grid, glm::ivec3 start, glm::ivec3 end) 
+    BoxSlice(G& grid, glm::ivec3 start, glm::ivec3 end) 
         : grid(grid), s(start), e(end) {
             assert((in_bounds(start, glm::ivec3{0}, glm::ivec3{N}) &&
-                        in_bounds(end, start, glm::ivec3{N})) &&
-                    "Invalid start and end coords for grid slice");
+                    in_bounds(end, start, glm::ivec3{N})));
         }
 
-    // TODO: Implement using flat index, and optimize it when slice is the full grid...
     struct Iterator {
         using iterator_category = std::forward_iterator_tag;
         using difference_type   = void;
@@ -206,20 +213,20 @@ class GridSlice {
         using pointer           = T*;  
 
         Iterator(G& grid, glm::ivec3 start, glm::ivec3 end, glm::ivec3 coord) :
-            grid(grid), start(start), end(end), coord(coord) {}
+            grid(grid), start(start), end(end), c(coord) {}
 
-        reference operator*() const { return grid[coord]; }
-        pointer operator->() { return &grid[coord]; }
+        reference operator*() const { return grid[c]; }
+        pointer operator->() { return &grid[c]; }
 
         // Prefix increment
         Iterator& operator++() { 
-            coord.z++;
-            if (coord.z >= end.z) {
-                coord.z = start.z;
-                coord.y++;
-                if (coord.y >= end.y) {
-                    coord.y = start.y;
-                    coord.x++;
+            c.z++;
+            if (c.z >= end.z) {
+                c.z = start.z;
+                c.y++;
+                if (c.y >= end.y) {
+                    c.y = start.y;
+                    c.x++;
                 }
             }
             return *this; 
@@ -228,14 +235,14 @@ class GridSlice {
         // Postfix increment
         Iterator operator++(int) { Iterator tmp = *this; ++(*this); return tmp; }
 
-        friend bool operator== (const Iterator& a, const Iterator& b) { return a.coord == b.coord; };
-        friend bool operator!= (const Iterator& a, const Iterator& b) { return a.coord != b.coord; };
+        friend bool operator== (const Iterator& a, const Iterator& b) { return a.c == b.c; };
+        friend bool operator!= (const Iterator& a, const Iterator& b) { return a.c != b.c; };
 
-        glm::ivec3 local_coord() const { return coord - start; }
+        glm::ivec3 coord() const { return c - start; }
 
         private:
         G& grid;
-        glm::ivec3 coord;
+        glm::ivec3 c;
         glm::ivec3 start;
         glm::ivec3 end;
     };
@@ -245,8 +252,57 @@ class GridSlice {
 };
 
 template<typename T, size_t N>
-class GridEnumerator {
-    using G = GridSlice<T, N>;
+class FlatSlice {
+    using G = Grid<T, N>;
+    using value_type = T;
+
+    private:
+    G& grid;
+    const size_t s;
+    const size_t e;
+
+    public:
+    FlatSlice(G& grid, size_t start, size_t end) 
+        : grid(grid), s(start), e(end) {
+            assert(s >= 0 && e >= s && e <= G::VOLUME);
+        }
+
+    struct Iterator {
+        using iterator_category = std::forward_iterator_tag;
+        using difference_type   = std::ptrdiff_t;
+        using value_type        = T;
+        using reference         = T&;  // or also value_type&
+        using pointer           = T*;  
+
+        Iterator() = default;
+        Iterator(pointer ptr) : ptr(ptr) {}
+
+        reference operator*() const { return *ptr; }
+        pointer operator->() { return ptr; }
+
+        // Prefix increment
+        Iterator& operator++() { 
+            ptr++;
+            return *this; 
+        }  
+
+        // Postfix increment
+        Iterator operator++(int) { Iterator tmp = *this; ++(*this); return tmp; }
+
+        friend bool operator== (const Iterator& a, const Iterator& b) { return a.ptr == b.ptr; };
+        friend bool operator!= (const Iterator& a, const Iterator& b) { return a.ptr != b.ptr; };
+
+        private:
+        pointer ptr = nullptr;
+    };
+
+    Iterator begin() { return  Iterator { &grid[s] }; }
+    Iterator end() { return Iterator{ &grid[e] }; }
+};
+
+template<typename T, size_t N>
+class BoxEnumerator {
+    using G = BoxSlice<T, N>;
     G slice;
 
     struct Iterator {
@@ -261,19 +317,18 @@ class GridEnumerator {
         }
 
         auto operator*() const {
-            return std::tuple<glm::ivec3, T&>{iter.local_coord(), *iter};
+            return std::tuple<glm::ivec3, T&>{iter.coord(), *iter};
         }
     };
 
     public:
-    explicit GridEnumerator(G& slice) : slice(slice) {}
+    explicit BoxEnumerator(const G& slice) : slice(slice) {}
 
     Iterator begin() { return Iterator{ std::begin(slice) }; }
     Iterator end() { return Iterator{ std::end(slice) }; }
 };
 
 template<typename T, size_t N>
-GridEnumerator<T, N> enumerate3d(GridSlice<T, N> slice) {
-    return GridEnumerator<T, N>(slice);
+BoxEnumerator<T, N> enumerate3d(const BoxSlice<T, N>& slice) {
+    return BoxEnumerator<T, N>(slice);
 }
-

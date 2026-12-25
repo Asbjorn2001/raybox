@@ -30,7 +30,7 @@ struct Voxel {
 constexpr int BRICK2CHUNK = 4; 
 
 // Number of chunks per axis
-constexpr int CHUNK2WORLD = 16; 
+constexpr int CHUNK2WORLD = 32; 
 
 // Number of voxels per brick map per axis
 constexpr int VOXEL2BRICK = 8;

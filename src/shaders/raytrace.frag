@@ -4,6 +4,9 @@
 // layout(location = 0) out vec3 position;
 // layout(location = 1) out vec3 normal;
 // layout(location = 2) out uint voxel;
+
+// TODO: Apply LOD color after a certain range (no voxel traversal).
+// TODO: Apply LOD color from unloaded with geometry brickmaps
 out vec4 fragment;
 
 // Camera uniforms
