@@ -6,7 +6,6 @@
 // layout(location = 2) out uint voxel;
 
 // TODO: Apply LOD color after a certain range (no voxel traversal).
-// TODO: Apply LOD color from unloaded with geometry brickmaps
 out vec4 fragment;
 
 // Camera uniforms
@@ -24,6 +23,12 @@ struct Brickmap {
     uint solidMask[BITSET_SIZE];
     uint voxelPointer;
     uint lodColor;
+};
+
+struct Material {
+    uint color;
+    float reflectivity;
+    float shininess;
 };
 
 layout(std430, binding = 0) buffer brickmapBuffer {
@@ -47,6 +52,10 @@ layout(std430, binding = 4) buffer requestFlagsBuffer {
     uint requested[];
 };
 
+layout(std430, binding = 5) buffer materialBuffer {
+    Material materials[];
+};
+
 uint coord2index(vec3 coord, uint dim) {
     return uint(coord.z + dim * (coord.y + dim * coord.x));
 }
@@ -55,8 +64,11 @@ uint getBrickIndex(uint brickPointer) {
     return brickPointer >> 8;
 }
 
-uint getBrickLod(uint brickPointer) {
-    return brickPointer >> 8;
+vec3 getBrickColor(uint brickPointer) {
+    uint r = brickPointer >> 24 & 0xFF;
+    uint g = brickPointer >> 16 & 0xFF;
+    uint b = brickPointer >> 8 & 0xFF;
+    return vec3(r, g, b) / 255.0;
 }
 
 bool hasGeometry(uint brickPointer) {
@@ -101,6 +113,7 @@ struct RayData {
     bool hit;
     vec3 hitPos;
     vec3 gridCoord;
+    vec3 color;
     vec3 normal;
 };
 
@@ -136,7 +149,14 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
                 hitPos += rayDir * tMax.z + normal * epsilon;
             }
 
-            RayData data = {true, hitPos, voxelCoord, normal};
+            // TODO: Implement proper bit position to find the voxel at voxelCoord
+            // TODO: Impl material colors as a plain vec4
+            uint voxel = getVoxel(brickmap.voxelPointer);
+            uint color = materials[voxel].color;
+            float r = (color >> 24) & 0xFF;
+            float g = (color >> 16) & 0xFF;
+            float b = (color >> 8) & 0xFF;
+            RayData data = {true, hitPos, voxelCoord, vec3(r, g, b) / 255.0, normal};
             return data;
         }
 
@@ -153,7 +173,7 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
         }
     }
 
-    RayData data = {false, vec3(0.0), vec3(0.0), vec3(0.0)};
+    RayData data = {false, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0)};
     return data;
 }
 
@@ -176,6 +196,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
 
         uint brickPointer = brickGrid[coord2index(brickCoord, GRID_DIM)];
         bool loaded = isLoaded(brickPointer);
+
         if (hasGeometry(brickPointer)) {
             vec3 tEntry = tMax - tDelta;
             vec3 hitPos = rayOrigin;
@@ -190,10 +211,12 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 normal = vec3(0.0, 0.0, -step.z); // Z-axis normal
                 hitPos += rayDir * tEntry.z;
             }
+
+            // Unloaded with geometry is treated s a hit on the brickmap
             if (!loaded) {
                 requestBrickmap(ivec3(brickCoord));
                 hitPos = hitPos * BRICK_DIM + normal * epsilon;
-                return RayData(true, hitPos, brickCoord, normal);
+                return RayData(true, hitPos, brickCoord, vec3(1.0), normal);
             }
 
             vec3 voxelOrigin = i == 0 ? (rayOrigin - brickCoord) * BRICK_DIM
@@ -206,6 +229,9 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
             if (data.hit) {
                 return data;
             }
+        } else if (!loaded) { // Load unloaded brickmaps
+            requestBrickmap(ivec3(brickCoord));
+            return RayData(false, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
         }
 
         // Move to the next brickmap in the direction of the smallest distance
@@ -221,7 +247,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         }
     }
 
-    return RayData(false, vec3(0.0), vec3(0.0), vec3(0.0));
+    return RayData(false, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
 }
 
 void main() {
@@ -250,7 +276,7 @@ void main() {
 
     RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir, 512);
     if (cameraRay.hit) {
-        vec3 color = vec3(1.0);
+        vec3 color = cameraRay.color;
         float diffuse = max(0.0, dot(lightDir, cameraRay.normal));
         float ambient = 0.2;
         fragment = vec4((ambient + diffuse) * color, 1.0);

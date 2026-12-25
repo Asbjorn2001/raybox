@@ -27,7 +27,7 @@ struct Chunk {
     bool has_geometry();
 };
 
-constexpr int MAX_CHUNKS = CHUNK2WORLD * CHUNK2WORLD * CHUNK2WORLD / 2;
+constexpr int MAX_CHUNKS = CHUNK2WORLD * CHUNK2WORLD * CHUNK2WORLD / 8;
 
 class ChunkGenerator {
     private:
@@ -62,5 +62,4 @@ class ChunkPool {
 
     /// get a future to the chunk at this chunk coordinate
     std::shared_future<std::shared_ptr<Chunk>> get(const glm::ivec3& chunkCoord);
-
 };

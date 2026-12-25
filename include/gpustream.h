@@ -28,6 +28,7 @@ class GPUStream {
     GLuint voxelBuffer;
     GLuint feedbackBuffer;
     GLuint requestFlagsBuffer;
+    GLuint materialBuffer;
 
     // GPU allocators
     FixedBlockAllocator<RawBrickmap, MAX_BRICKMAPS> brickmapAllocator;

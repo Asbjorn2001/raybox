@@ -6,7 +6,7 @@ Voxel Brickmap::get(const glm::ivec3& localCoord) const {
     int position = coord2index<VOXEL2BRICK>(localCoord);
 
     if (!solidMask.test(position))
-        return Voxel(0);
+        return Voxel(AIR);
 
     return voxels[solidMask.pos2idx(position)];
 }
@@ -27,7 +27,7 @@ Voxel Brickmap::remove(const glm::ivec3& localCoord) {
     int position = coord2index<VOXEL2BRICK>(localCoord);
 
     if (!solidMask.test(position))
-        return Voxel(0);
+        return Voxel(AIR);
 
     auto idx = solidMask.pos2idx(position);
     Voxel voxel = voxels[idx];
@@ -54,7 +54,7 @@ Brickmap preprocess(const Brickmap& brickmap) {
         { 0, 0, -1 },
     };
 
-    Brickmap processedBrick = brickmap;
+    Brickmap newBrickmap = brickmap;
     for (int x = 1; x < VOXEL2BRICK - 1; x++) {
         for (int y = 1; y < VOXEL2BRICK - 1; y++) {
             for (int z = 1; z < VOXEL2BRICK - 1; z++) {
@@ -71,12 +71,12 @@ Brickmap preprocess(const Brickmap& brickmap) {
                 }
 
                 if (shouldRemove)
-                    processedBrick.remove(coord);
+                    newBrickmap.remove(coord);
             }
         }
     }
 
-    return processedBrick;
+    return newBrickmap;
 }
 
 void print(const Brickmap& brickmap) {

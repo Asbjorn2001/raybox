@@ -44,25 +44,34 @@ void World::update(const glm::ivec3& worldCenter) {
 
     // 1. Check all ready futures, and upload brickmaps
     size_t processed = 0;
-    for (auto it = brickmapRequests.begin(); it != brickmapRequests.end() && processed < MAX_FEEDBACK * 4;) {
-        if (it->future.wait_for(std::chrono::seconds(0))
-                != std::future_status::ready) {
-            ++it;
-            continue;
-        }
-
+    for (auto it = brickmapRequests.begin(); it != brickmapRequests.end() && processed < MAX_FEEDBACK * 8;) {
         auto& entry = *it;
-
-        Brickmap brickmap = entry.future.get();
 
         // Compute new local from world brick coord
         auto newLocal = entry.brickCoord - baseBrickCoord;
 
-        if (in_bounds(
-                    newLocal,
-                    glm::ivec3{0},
-                    glm::ivec3{BRICK2WORLD - 1}))
-        {
+        // Test if entry is still valid
+        bool valid = in_bounds(newLocal, glm::ivec3{ 0 }, glm::ivec3{ BRICK2WORLD - 1 });
+
+        if (entry.future.wait_for(std::chrono::seconds(0))
+                != std::future_status::ready) {
+            // If this entry has been loaded with a generated LOD color, set it in the brickgrid
+            uint32_t c = entry.lodColor.load(std::memory_order_acquire);
+            if (c != 0 && valid) {
+                brickGrid[newLocal] = BrickPointer::unloaded(c);
+                entry.lodColor.store(0, std::memory_order_relaxed); // Avoid repeating work
+                dirtyGridCoords.push_back(newLocal);
+            }
+            ++it;
+            continue;
+        }
+
+        // Fetch the ready brickmap
+        Brickmap brickmap = entry.future.get();
+
+        // If entry is still valid, upload the brickmap
+        if (valid) {
+            // Safety check if pointer is already loaded, and add to deletion
             auto oldPointer = brickGrid[newLocal];
             if (oldPointer.is_loaded())
                 brickmapsToDelete.push_back(oldPointer.pointer());
@@ -76,31 +85,36 @@ void World::update(const glm::ivec3& worldCenter) {
             dirtyGridCoords.push_back(newLocal);
         }
 
-        // Delete from request buffer
+        // Future is done, and can be deleted from request buffer
         it = brickmapRequests.erase(it);
 
         ++processed;
     }
 
     // 2. Process feedback and enqueue brickmap generation tasks
-    auto brickRequests = gpuStream.fetch_feedback();
-    for (auto localBrickCoord : brickRequests) {
+    auto gpuRequests = gpuStream.fetch_feedback();
+    for (auto localBrickCoord : gpuRequests) {
         auto brickCoord = localBrickCoord + baseBrickCoord;
 
         // Add request to buffer
         auto promise = std::make_shared<std::promise<Brickmap>>();
 
-        brickmapRequests.push_front(BrickmapEntry{
-            brickCoord,
-            promise->get_future()
-        });
+        brickmapRequests.emplace_back(brickCoord, promise->get_future());
 
-        workers.enqueue([this, promise, brickCoord] {
+        auto entry = &brickmapRequests.back();
+
+        // Start brickmap task
+        workers.enqueue([this, promise, entry] {
             // Waits on chunk if needed, then process it and set the value
-            auto chunk = chunks.get(Chunk::BrickGrid::upper(brickCoord)).get();
+            const auto chunk = chunks.get(Chunk::BrickGrid::upper(entry->brickCoord)).get();
+            const auto& brickmap = chunk->brickGrid[Chunk::BrickGrid::inner(entry->brickCoord)];
+            
+            // After load, set LOD color if brickmap has geometry
+            if (brickmap.has_geometry())
+                entry->lodColor.store(brickmap.lodColor ? brickmap.lodColor : 1, std::memory_order_release);
 
             // Process brickmap and set promise
-            promise->set_value(preprocess(chunk->brickGrid[Chunk::BrickGrid::inner(brickCoord)]));
+            promise->set_value(preprocess(brickmap));
         });
     }
 
@@ -131,11 +145,11 @@ void World::update(const glm::ivec3& worldCenter) {
     // Rebuild request flags if grid moved, to avoid duplicate requests
     if (gridMoved) {
         Bitset<BrickGrid::VOLUME> flags;
-        for (const auto& e : brickmapRequests) {
+        for (auto& e : brickmapRequests) {
             auto newLocal = e.brickCoord - baseBrickCoord;
             if (in_bounds(newLocal, glm::ivec3{0}, glm::ivec3{BRICK2WORLD - 1})) {
                 flags.set(coord2index<BRICK2WORLD>(newLocal));    
-            }
+            }         
         }
 
         // Upload the entire shifted brickgrid, and the updated request flags

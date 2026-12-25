@@ -20,11 +20,22 @@ struct Brickmap {
 
     template<size_t N>
     Brickmap(BoxSlice<Voxel, N> voxels) {
+        glm::ivec3 color;
+        int numVoxels = 0;
         for (const auto& [coord, voxel] : enumerate3d(voxels)) {
             if (voxel.value != 0) {
                 set(coord, voxel);
+                uint32_t c = materials[voxel.value].color;
+                color.r += c >> 24 & 0xFF;
+                color.g += c >> 16 & 0xFF;
+                color.b += c >> 8 & 0xFF;
+                ++numVoxels;
             }
         }
+        // TODO: Impl LOD color here
+        // color /= numVoxels;
+        // lodColor = (color.r << 24) | (color.g << 16) | (color.b << 8) | 0xFF; 
+        lodColor = 0xFF0000FF;
     }
     
     Voxel get(const glm::ivec3& localCoord) const;
@@ -43,16 +54,19 @@ struct RawBrickmap {
 };
 
 struct BrickPointer {
-    uint32_t bits = 1; // Defaults to unloaded + geometry
+    uint32_t bits = 0; // Defaults to unloaded with no geometry
 
+    // Makes a brickpointer with no geometry, but with the loaded bit set
     static BrickPointer empty() {
-        return BrickPointer(0);
+        return BrickPointer(0x2);
     }
 
+    // Makes an unloaded brickpointer with an LOD color and geometry bit set
     static BrickPointer unloaded(uint32_t lod_color) {
         return BrickPointer((lod_color << 8) | 0x1); 
     }
 
+    // Makes an loaded brickpointer with a pointer to a brickmap and geometry bit set
     static BrickPointer loaded(uint32_t pointer) {
         return BrickPointer((pointer << 8) | 0x3);
     }

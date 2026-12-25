@@ -53,6 +53,16 @@ GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)
         GL_DYNAMIC_STORAGE_BIT
     );
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, requestFlagsBuffer);
+
+    // Create material buffer
+    glCreateBuffers(1, &materialBuffer);
+    glNamedBufferStorage(
+        materialBuffer,
+        sizeof(materials),
+        &materials,
+        0
+    );
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, materialBuffer);
 } 
 
 std::vector<glm::ivec3> GPUStream::fetch_feedback() {
