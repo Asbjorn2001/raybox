@@ -1,6 +1,7 @@
 #pragma once
 
 #include "utils.h"
+#include <cstring>
 #include <tuple>
 #include <utility>
 #include <iomanip>
@@ -90,6 +91,50 @@ class Grid {
     /// Convert a higher level coordinate to the lower level of this grid.
     static constexpr glm::ivec3 lower(const glm::ivec3& coord) {
         return coord * AXIS; 
+    }
+
+    /// Shifts the grid in the direction of delta, setting out-of-bounds values to default,
+    /// while returning all previous values.
+    std::vector<T> shift(const glm::ivec3& d) {
+        auto dst = std::make_unique<T[]>(VOLUME);
+        std::vector<T> deleted;
+
+        int x0 = std::max(0, -d.x), x1 = std::min(N, N - d.x);
+        int y0 = std::max(0, -d.y), y1 = std::min(N, N - d.y);
+        int z0 = std::max(0, -d.z), z1 = std::min(N, N - d.z);
+
+        T* src = grid.get();
+
+        for (int x = 0; x < N; ++x) {
+            bool xKept = (x >= x0 && x < x1);
+            for (int y = 0; y < N; ++y) {
+                bool rowKept = xKept && (y >= y0 && y < y1);
+                size_t row = (static_cast<size_t>(x) * N + y) * N; // src row base (matches operator[] layout)
+
+                if (rowKept) {
+                    // dropped z ends
+                    for (int z = 0; z < z0; ++z)
+                        deleted.push_back(src[row + z]);
+                    for (int z = z1; z < N; ++z)
+                        deleted.push_back(src[row + z]);
+
+                    // kept z segment (bulk copy)
+                    if (z1 > z0) {
+                        size_t dstRow = (static_cast<size_t>(x + d.x) * N + (y + d.y)) * N;
+                        std::memcpy(dst.get() + dstRow + (z0 + d.z),
+                                src + row + z0,
+                                static_cast<size_t>(z1 - z0) * sizeof(T));
+                    }
+                } else {
+                    // whole row dropped
+                    for (int z = 0; z < N; ++z)
+                        deleted.push_back(src[row + z]);
+                }
+            }
+        }
+
+        grid = std::move(dst);
+        return deleted;
     }
 };
 

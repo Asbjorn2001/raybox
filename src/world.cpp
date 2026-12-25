@@ -62,9 +62,11 @@ void World::update(const glm::ivec3& worldCenter) {
 
         Brickmap brickmap = entry.future.get();
 
-        // From new base -> old base
-        auto diff = entry.baseBrickCoord - baseBrickCoord;
-        auto newLocal = entry.localBrickCoord + diff;
+        // From old base -> new base
+        auto delta = baseBrickCoord - entry.baseBrickCoord;
+
+        // Move in opposite direction of the base
+        auto newLocal = entry.localBrickCoord + delta;
 
         if (in_bounds(
                     newLocal,
@@ -113,36 +115,44 @@ void World::update(const glm::ivec3& worldCenter) {
         });
     }
 
-    // TODO: Optmize by shifting the grid, instead of iterating it all
+    // TODO: Optmize by shifting the grid in memory, instead of iterating it all
     // 3. Update center and brickgrid based on world center
     auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
     auto newChunkBaseCoord = centerChunkCoord - CHUNK2WORLD / 2; 
     if (newChunkBaseCoord != baseChunkCoord) {
         auto start = std::chrono::steady_clock::now();
 
-        // From new base -> old base
-        auto diff = (baseChunkCoord - newChunkBaseCoord) * BRICK2CHUNK;
+        // From old base -> new base
+        auto delta = (newChunkBaseCoord - baseChunkCoord) * BRICK2CHUNK;
 
         // Update world base
         baseChunkCoord = newChunkBaseCoord;
         baseBrickCoord = baseChunkCoord * BRICK2CHUNK;
         baseVoxelCoord = baseBrickCoord * VOXEL2BRICK;
 
-        // Create a new brickgrid
-        BrickGrid newBrickGrid;
-        for (auto [oldLocal, oldPointer] : enumerate3d(brickGrid.slice())) {
-            auto newLocal = oldLocal + diff;
-            if (in_bounds(newLocal, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
-                newBrickGrid[newLocal] = oldPointer;
-            } else {
-                if (oldPointer.is_loaded()) {
-                    brickmapsToDelete.push_back(oldPointer.pointer());
-                }
-            }
+        // Shift grid in the opposite direction of the base shift, and free out-of-bounds brickmaps
+        auto deleted = brickGrid.shift(-delta);
+        for (BrickPointer p : deleted) {
+            if (p.is_loaded())
+                brickmapsToDelete.push_back(p.pointer());
         }
 
-        // Update brickgrid
-        brickGrid = newBrickGrid;
+        // Create a new brickgrid
+        // BrickGrid newBrickGrid;
+        // for (auto [oldLocal, oldPointer] : enumerate3d(brickGrid.slice())) {
+        //     // Move pointers in opposite direction of the grid
+        //     auto newLocal = oldLocal - delta;
+        //     if (in_bounds(newLocal, glm::ivec3(0), glm::ivec3(BRICK2WORLD - 1))) {
+        //         newBrickGrid[newLocal] = oldPointer;
+        //     } else {
+        //         if (oldPointer.is_loaded()) {
+        //             brickmapsToDelete.push_back(oldPointer.pointer());
+        //         }
+        //     }
+        // }
+        //
+        // // Update brickgrid
+        // brickGrid = newBrickGrid;
 
         gridIsDirty = true;
         gridMoved = true;
@@ -154,6 +164,7 @@ void World::update(const glm::ivec3& worldCenter) {
 
     // 4. Update GPU data
     // Upload brickgrid if dirty
+    // // TODO: Optimize by only uploading dirty pointers
     if (gridIsDirty) 
         gpuStream.upload_brickgrid(brickGrid);
 
