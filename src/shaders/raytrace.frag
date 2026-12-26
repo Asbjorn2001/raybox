@@ -60,15 +60,12 @@ uint coord2index(vec3 coord, uint dim) {
     return uint(coord.z + dim * (coord.y + dim * coord.x));
 }
 
-uint getBrickIndex(uint brickPointer) {
-    return brickPointer >> 8;
+vec3 unpackColor(uint color) {
+    return unpackUnorm4x8(color).abg;
 }
 
-vec3 getBrickColor(uint brickPointer) {
-    uint r = brickPointer >> 24 & 0xFF;
-    uint g = brickPointer >> 16 & 0xFF;
-    uint b = brickPointer >> 8 & 0xFF;
-    return vec3(r, g, b) / 255.0;
+uint getBrickIndex(uint brickPointer) {
+    return brickPointer >> 8;
 }
 
 bool hasGeometry(uint brickPointer) {
@@ -79,9 +76,28 @@ bool isLoaded(uint brickPointer) {
     return (brickPointer & 2u) != 0;
 }
 
+// Count the number of bits up to the given bit position in the given words.
+uint count2pos(uint words[BITSET_SIZE], uint bitPos) {
+    uint fullWords = bitPos / 32;
+    uint remainingBits = bitPos % 32;
+
+    uint count = 0;
+    for (int i = 0; i < fullWords; ++i) {
+        count += bitCount(words[i]);
+    }
+
+    if (remainingBits > 0 && fullWords < words.length()) {
+        uint mask = (1u << remainingBits) - 1u;
+        count += bitCount(mask & words[fullWords]);
+    }
+
+    return count;
+}
+
+// Converts 4 byte addressing to 1 byte addressing, returning the voxel at that index
 uint getVoxel(uint byteIndex) {
-    uint wordIndex = byteIndex >> 2u;          // byteIndex / 4
-    uint bitShift  = (byteIndex & 3u) << 3u;   // (byteIndex % 4) * 8
+    uint wordIndex = byteIndex / 4;
+    uint bitShift  = (byteIndex % 4) * 8;
     return (voxels[wordIndex] >> bitShift) & 0xFFu;
 }
 
@@ -113,7 +129,7 @@ struct RayData {
     bool hit;
     vec3 hitPos;
     vec3 gridCoord;
-    vec3 color;
+    uint color;
     vec3 normal;
 };
 
@@ -149,14 +165,10 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
                 hitPos += rayDir * tMax.z + normal * epsilon;
             }
 
-            // TODO: Implement proper bit position to find the voxel at voxelCoord
-            // TODO: Impl material colors as a plain vec4
-            uint voxel = getVoxel(brickmap.voxelPointer);
-            uint color = materials[voxel].color;
-            float r = (color >> 24) & 0xFF;
-            float g = (color >> 16) & 0xFF;
-            float b = (color >> 8) & 0xFF;
-            RayData data = {true, hitPos, voxelCoord, vec3(r, g, b) / 255.0, normal};
+            uint bitPos = coord2index(voxelCoord, BRICK_DIM);
+            uint voxelOffset = count2pos(brickmap.solidMask, bitPos);
+            uint voxel = getVoxel(brickmap.voxelPointer + voxelOffset);
+            RayData data = {true, hitPos, voxelCoord, materials[voxel].color, normal};
             return data;
         }
 
@@ -173,7 +185,7 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
         }
     }
 
-    RayData data = {false, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0)};
+    RayData data = {false, vec3(0.0), vec3(0.0), 0, vec3(0.0)};
     return data;
 }
 
@@ -216,7 +228,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
             if (!loaded) {
                 requestBrickmap(ivec3(brickCoord));
                 hitPos = hitPos * BRICK_DIM + normal * epsilon;
-                return RayData(true, hitPos, brickCoord, vec3(1.0), normal);
+                return RayData(true, hitPos, brickCoord, brickPointer, normal);
             }
 
             vec3 voxelOrigin = i == 0 ? (rayOrigin - brickCoord) * BRICK_DIM
@@ -231,7 +243,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
             }
         } else if (!loaded) { // Load unloaded brickmaps
             requestBrickmap(ivec3(brickCoord));
-            return RayData(false, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
+            return RayData(false, vec3(0.0), vec3(0.0), 0, vec3(0.0));
         }
 
         // Move to the next brickmap in the direction of the smallest distance
@@ -247,7 +259,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         }
     }
 
-    return RayData(false, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
+    return RayData(false, vec3(0.0), vec3(0.0), 0, vec3(0.0));
 }
 
 void main() {
@@ -269,18 +281,14 @@ void main() {
     rayDir.y = rayDir.y == 0.0 ? epsilon : rayDir.y;
     rayDir.z = rayDir.z == 0.0 ? epsilon : rayDir.z;
 
-    // fragment = vec4(rayDir, 1.0);
-    // fragment = vec4(normalize(rayOrigin), 1.0);
-
     vec3 lightDir = normalize(vec3(0.2, 0.4, 0.8));
 
     RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir, 512);
     if (cameraRay.hit) {
-        vec3 color = cameraRay.color;
+        vec3 color = unpackColor(cameraRay.color);
         float diffuse = max(0.0, dot(lightDir, cameraRay.normal));
         float ambient = 0.2;
         fragment = vec4((ambient + diffuse) * color, 1.0);
-        // fragment = vec4(cameraRay.normal, 1.0);
     } else {
         fragment = vec4(0.0);
     }

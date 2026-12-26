@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/common.hpp>
+#include <glm/ext/vector_float3.hpp>
 #include <glm/vec4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/mat4x4.hpp>
@@ -57,26 +58,30 @@ struct Material {
     float shininess;
 };
 
+constexpr uint32_t from_rgba(uint8_t r, uint8_t g, uint8_t b, uint32_t a = 255) {
+    return (uint32_t(r) << 24) | (uint32_t(g) << 16) | (uint32_t(b) << 8) | uint32_t(a);
+}
+
 constexpr Material air{
-    .color = 0,
+    .color = from_rgba(0, 0, 0),
     .reflectivity = 0.0,
     .shininess = 0.0,
 };
 
 constexpr Material grass{
-    .color = 0x00FF00FF,
+    .color = from_rgba(0, 255, 0),
     .reflectivity = 0.0,
     .shininess = 0.0,
 };
 
 constexpr Material dirt{
-    .color = 0xA52A2AFF,
+    .color = from_rgba(64, 30, 8),
     .reflectivity = 0.0,
     .shininess = 0.0,
 };
 
 constexpr Material stone{
-    .color = 0x888888FF,
+    .color = from_rgba(130, 130, 130),
     .reflectivity = 0.0,
     .shininess = 0.0,
 };

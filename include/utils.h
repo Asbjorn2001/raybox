@@ -85,7 +85,8 @@ struct Bitset {
         return count;
     }
 
-    size_t pos2idx(size_t bitPos) const {
+    // Returns the number of bits set to 1 that comes before the given bit position
+    size_t count2pos(size_t bitPos) const {
         assert(bitPos < N);
         size_t count = 0;
 

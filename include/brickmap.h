@@ -25,10 +25,10 @@ struct Brickmap {
         for (const auto& [coord, voxel] : enumerate3d(voxels)) {
             if (voxel.value != 0) {
                 set(coord, voxel);
-                uint32_t c = materials[voxel.value].color;
-                color.r += c >> 24 & 0xFF;
-                color.g += c >> 16 & 0xFF;
-                color.b += c >> 8 & 0xFF;
+                // uint32_t c = materials[voxel.value].color;
+                // color.r += c >> 24 & 0xFF;
+                // color.g += c >> 16 & 0xFF;
+                // color.b += c >> 8 & 0xFF;
                 ++numVoxels;
             }
         }
