@@ -50,18 +50,9 @@ void World::update(const glm::ivec3& worldCenter) {
         // Compute new local from world brick coord
         auto newLocal = entry.brickCoord - baseBrickCoord;
 
-        // Test if entry is still valid
-        bool valid = in_bounds(newLocal, glm::ivec3{ 0 }, glm::ivec3{ BRICK2WORLD - 1 });
 
         if (entry.future.wait_for(std::chrono::seconds(0))
                 != std::future_status::ready) {
-            // If this entry has been loaded with a generated LOD color, set it in the brickgrid
-            uint32_t c = entry.lodColor.load(std::memory_order_acquire);
-            if (c != 0 && valid) {
-                brickGrid[newLocal] = BrickPointer::unloaded(c);
-                entry.lodColor.store(0, std::memory_order_relaxed); // Avoid repeating work
-                dirtyGridCoords.push_back(newLocal);
-            }
             ++it;
             continue;
         }
@@ -69,11 +60,14 @@ void World::update(const glm::ivec3& worldCenter) {
         // Fetch the ready brickmap
         Brickmap brickmap = entry.future.get();
 
+        // Test if entry is still valid
+        bool valid = in_bounds(newLocal, glm::ivec3{ 0 }, glm::ivec3{ BRICK2WORLD - 1 });
+
         // If entry is still valid, upload the brickmap
         if (valid) {
             // Safety check if pointer is already loaded, and add to deletion
             auto oldPointer = brickGrid[newLocal];
-            if (oldPointer.is_loaded())
+            if (oldPointer.is_loaded() && oldPointer.has_geometry())
                 brickmapsToDelete.push_back(oldPointer.pointer());
 
             if (brickmap.has_geometry()) {
@@ -108,17 +102,12 @@ void World::update(const glm::ivec3& worldCenter) {
             // Waits on chunk if needed, then process it and set the value
             const auto chunk = chunks.get(Chunk::BrickGrid::upper(entry->brickCoord)).get();
             const auto& brickmap = chunk->brickGrid[Chunk::BrickGrid::inner(entry->brickCoord)];
-            
-            // After load, set LOD color if brickmap has geometry
-            if (brickmap.has_geometry())
-                entry->lodColor.store(brickmap.lodColor ? brickmap.lodColor : 1, std::memory_order_release);
 
             // Process brickmap and set promise
             promise->set_value(preprocess(brickmap));
         });
     }
 
-    // TODO: Default pointers to unloaded with no geometry, and check for geometry and LOD color after a chunk load.
     // 3. Update center and brickgrid based on world center
     bool gridMoved = false;
     auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
@@ -134,7 +123,7 @@ void World::update(const glm::ivec3& worldCenter) {
 
         // Shift grid in the opposite direction of the base shift, and free out-of-bounds brickmaps
         for (BrickPointer deletedPointer : brickGrid.shift(-delta)) {
-            if (deletedPointer.is_loaded())
+            if (deletedPointer.is_loaded() && deletedPointer.has_geometry())
                 brickmapsToDelete.push_back(deletedPointer.pointer());
         }
 
@@ -148,7 +137,7 @@ void World::update(const glm::ivec3& worldCenter) {
         for (auto& e : brickmapRequests) {
             auto newLocal = e.brickCoord - baseBrickCoord;
             if (in_bounds(newLocal, glm::ivec3{0}, glm::ivec3{BRICK2WORLD - 1})) {
-                flags.set(coord2index<BRICK2WORLD>(newLocal));    
+                flags.set(BrickGrid::coord2index(newLocal));    
             }         
         }
 
@@ -157,7 +146,7 @@ void World::update(const glm::ivec3& worldCenter) {
         gpuStream.upload_request_flags(flags);
     } else { // Otherwise only upload the dirty brick pointers
         for (auto coord : dirtyGridCoords) {
-            gpuStream.upload_brick_pointer(brickGrid[coord], coord2index<BrickGrid::AXIS>(coord));
+            gpuStream.upload_brick_pointer(brickGrid[coord], BrickGrid::coord2index(coord));
         } 
     }
 

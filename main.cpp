@@ -90,7 +90,7 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
-    Player player = { glm::vec3{0.0}, 0.0, 0.0 };
+    Player player = { glm::vec3{410*30, 466, -120*30}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
     // print(world.brickGrid);
 
@@ -113,6 +113,7 @@ int main() {
     const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
     const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
 
+    double nextLogTime = 0.0;
     while (!glfwWindowShouldClose(window)) {
         double time = glfwGetTime();
 
@@ -161,8 +162,9 @@ int main() {
         glm::vec3 r = glm::cross(camera.up, g);
         glm::vec3 dp = g * forward + r * right + camera.up * up;
 
+        float speed = 10.0;
         player.rotate(pitch, yaw);
-        player.move(dp);
+        player.move(dp * speed);
 
         world.update(player.position);
 
@@ -183,6 +185,13 @@ int main() {
 
         glfwSwapBuffers(window);
         glfwPollEvents();
+
+        // Logging
+        if (nextLogTime - time < 0) {
+            std::cout << std::format("Time: {}s\n", time);
+            std::cout << std::format("Position: {}, {}, {}\n", player.position.x, player.position.y, player.position.z);
+            nextLogTime += 5.0;
+        }
     }
 
     glfwDestroyWindow(window);

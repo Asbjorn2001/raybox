@@ -1,4 +1,5 @@
 #include "chunk.h"
+#include "grid.h"
 
 Voxel Chunk::get(const glm::ivec3& localCoord) {
     auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
@@ -29,22 +30,26 @@ bool Chunk::has_geometry() {
     return false;
 }
 
-Chunk ChunkGenerator::generate(glm::ivec3 chunkCoord) {
-    Chunk::VoxelGrid voxels;
-    // std::cout << chunkCoord.y << std::endl;
-    if (chunkCoord.y != 0)
-        return Chunk(chunkCoord, voxels);
+ChunkGenerator::ChunkGenerator() {}
 
-    for (int x = 0; x < VOXEL2CHUNK; x++) {
-        for (int z = 0; z < VOXEL2CHUNK; z++) {
-            const int r = std::rand() % 5;
-            for (int y = 0; y < r; y++) {
-                Voxel v = y > 2 ? GRASS : DIRT;
-                voxels[{x, y, z}] = v;
-            }
+Chunk ChunkGenerator::generate(const glm::ivec3& chunkCoord) {
+    // TODO: Optimize by fast checking elevation, and returnig an empty chunk
+    Chunk::VoxelGrid voxels;
+    auto voxelCoord = Chunk::VoxelGrid::lower(chunkCoord);
+    auto base = glm::ivec2{voxelCoord.x, voxelCoord.z};
+    auto region = terrain.terrain_at(base, base + glm::ivec2{VOXEL2CHUNK});
+    for (const auto [coord, sample] : enumerate2d(region.slice)) {
+        int x = coord.x; int z = coord.y;
+        for (int y = 0; y < VOXEL2CHUNK; ++y) {
+            int height = voxelCoord.y + y;
+            int depth = sample.elevation - height;
+            if (depth < 0)
+                break;
+
+            voxels[{x, y, z}] = depth > 8 ? STONE : (depth > 2 ? DIRT : GRASS);
         }
     }
-
+    
     return Chunk(chunkCoord, voxels);
 }
 
@@ -121,5 +126,6 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chun
 }
 
 Chunk ChunkPool::load(const glm::ivec3& chunkCoord) {
+    // TODO: Load from disk when available
     return generator.generate(chunkCoord);
 }

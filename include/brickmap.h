@@ -7,35 +7,24 @@
 struct RawBrickmap;
 
 struct Brickmap {
-    using VoxelGrid = Grid<Voxel, VOXEL2BRICK>;
+    using VoxelGrid = Grid3D<Voxel, VOXEL2BRICK>;
 
     const static size_t VOLUME = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
     const static size_t BITSET_SIZE = Bitset<VOLUME>::BITSET_SIZE;
 
     Bitset<VOLUME> solidMask;
     std::vector<Voxel> voxels;
-    uint32_t lodColor; // Level of Detail color
+    uint32_t lodColor{0}; // Level of Detail color
 
     Brickmap() = default;
 
     template<size_t N>
     Brickmap(BoxSlice<Voxel, N> voxels) {
-        glm::ivec3 color;
-        int numVoxels = 0;
         for (const auto& [coord, voxel] : enumerate3d(voxels)) {
-            if (voxel.value != 0) {
+            if (voxel) {
                 set(coord, voxel);
-                // uint32_t c = materials[voxel.value].color;
-                // color.r += c >> 24 & 0xFF;
-                // color.g += c >> 16 & 0xFF;
-                // color.b += c >> 8 & 0xFF;
-                ++numVoxels;
             }
         }
-        // TODO: Impl LOD color here
-        // color /= numVoxels;
-        // lodColor = (color.r << 24) | (color.g << 16) | (color.b << 8) | 0xFF; 
-        lodColor = 0xFF0000FF;
     }
     
     Voxel get(const glm::ivec3& localCoord) const;

@@ -4,8 +4,6 @@
 // layout(location = 0) out vec3 position;
 // layout(location = 1) out vec3 normal;
 // layout(location = 2) out uint voxel;
-
-// TODO: Apply LOD color after a certain range (no voxel traversal).
 out vec4 fragment;
 
 // Camera uniforms
@@ -15,8 +13,10 @@ uniform vec2 screenSize;
 
 // Constants
 uniform uint GRID_DIM;
+
 const uint BRICK_DIM = 8;
 const uint BITSET_SIZE = 512 / 32;
+const uint LOD_DISTANCE = 128; // Meassured in brickmaps
 const float epsilon = 1e-9;
 
 struct Brickmap {
@@ -224,11 +224,20 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 hitPos += rayDir * tEntry.z;
             }
 
-            // Unloaded with geometry is treated s a hit on the brickmap
+            // Unloaded with geometry is treated as a hit on the brickmap
             if (!loaded) {
                 requestBrickmap(ivec3(brickCoord));
                 hitPos = hitPos * BRICK_DIM + normal * epsilon;
-                return RayData(true, hitPos, brickCoord, brickPointer, normal);
+                return RayData(true, hitPos, brickCoord, brickPointer, normal);  // Brickpointer stores the LOD color
+            }
+
+            // Get the brickmap at the loaded pointer
+            Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
+
+            // Check if hit is out of LOD distance
+            if (distance(rayOrigin, hitPos) > LOD_DISTANCE) {
+                hitPos = hitPos * BRICK_DIM + normal * epsilon;
+                return RayData(true, hitPos, brickCoord, brickmap.lodColor, normal);
             }
 
             vec3 voxelOrigin = i == 0 ? (rayOrigin - brickCoord) * BRICK_DIM
@@ -236,7 +245,6 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
 
             voxelOrigin = clamp(voxelOrigin, vec3(0.0), vec3(BRICK_DIM - 1e-6));
 
-            Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
             RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap, 64);
             if (data.hit) {
                 return data;

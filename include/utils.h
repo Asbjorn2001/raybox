@@ -1,9 +1,14 @@
 #pragma once
 
 #include "common.h"
-#include <glm/vector_relational.hpp>
 
 std::string file2string(const std::string filePath); 
+
+/// Inclusive bounds check
+inline constexpr bool in_bounds(glm::ivec2 v, glm::ivec2 l, glm::ivec2 h) {
+    return glm::all(glm::greaterThanEqual(v, l)) &&
+           glm::all(glm::lessThanEqual(v, h));
+}
 
 /// Inclusive bounds check
 inline constexpr bool in_bounds(glm::ivec3 v, glm::ivec3 l, glm::ivec3 h) {
@@ -15,11 +20,39 @@ inline constexpr int floor_div(int a, int b) {
     return (a >= 0) ? (a / b) : -(( -a + b - 1) / b); // floor(a/b)
 }
 
-inline constexpr size_t coord2index(const glm::ivec3& coord, unsigned int dim) {
+inline constexpr size_t coord2index2d(const glm::ivec2& coord, unsigned int dim) {
+    return coord.y + coord.x * dim;
+}
+
+template<size_t N>
+inline constexpr size_t coord2index2d(const glm::ivec2& coord) {
+    return coord2index2d(coord, N);
+}
+
+// Coord to index in 2 and 3 dimensions
+inline constexpr size_t coord2index3d(const glm::ivec3& coord, unsigned int dim) {
     return coord.z + dim * (coord.y + dim * coord.x);
 }
 
-inline constexpr glm::ivec3 index2coord(size_t index, unsigned int dim) {
+template<size_t N>
+inline constexpr size_t coord2index3d(const glm::ivec3& coord) {
+    return coord2index3d(coord, N);
+}
+
+// Index to coord in 2 and 3 dimensions
+inline constexpr glm::ivec2 index2coord2d(size_t index, unsigned int dim) {
+    return {
+        index / dim,
+        index % dim,
+    };
+}
+
+template<size_t N>
+inline constexpr glm::ivec2 index2coord2d(size_t index) {
+    return index2coord2d(index, N);
+}
+
+inline constexpr glm::ivec3 index2coord3d(size_t index, unsigned int dim) {
     return {
         index / (dim * dim),
         (index / dim) % dim,
@@ -28,19 +61,61 @@ inline constexpr glm::ivec3 index2coord(size_t index, unsigned int dim) {
 }
 
 template<size_t N>
-inline constexpr size_t coord2index(const glm::ivec3& coord) {
-    return coord2index(coord, N);
+inline constexpr glm::ivec3 index2coord3d(size_t index) {
+    return index2coord3d(index, N);
 }
 
-template<size_t N>
-inline constexpr glm::ivec3 index2coord(size_t index) {
-    return index2coord(index, N);
+// Coordinate conversions in 2d
+template<int N>
+constexpr glm::ivec2 inner_coord(const glm::ivec2& coord) {
+    auto inner = coord % N;
+    inner.x = inner.x < 0 ? N + inner.x : inner.x;
+    inner.y = inner.y < 0 ? N + inner.y : inner.y;
+    return inner;
 }
 
+template<int N>
+constexpr glm::ivec2 upper_coord(const glm::ivec2& coord) {
+    return {
+        floor_div(coord.x, N),
+        floor_div(coord.y, N),
+    };
+}
 
-template<typename T>
-concept Streamable = requires(std::ostream& os, const T& value) {
-    { os << value } -> std::same_as<std::ostream&>;
+template<int N>
+constexpr glm::ivec2 lower_coord(const glm::ivec2& coord) {
+    return N * coord;
+}
+
+// Coordinate conversions in 3d
+template<int N>
+constexpr glm::ivec3 inner_coord(const glm::ivec3& coord) {
+    auto inner = coord % N;
+    inner.x = inner.x < 0 ? N + inner.x : inner.x;
+    inner.y = inner.y < 0 ? N + inner.y : inner.y;
+    inner.z = inner.z < 0 ? N + inner.z : inner.z;
+    return inner;
+}
+
+template<int N>
+constexpr glm::ivec3 upper_coord(const glm::ivec3& coord) {
+    return {
+        floor_div(coord.x, N),
+        floor_div(coord.y, N),
+        floor_div(coord.z, N),
+    };
+}
+
+template<int N>
+constexpr glm::ivec3 lower_coord(const glm::ivec3& coord) {
+    return coord * N;
+}
+
+// Hash functions for ivec2 and ivec3
+struct IVec2Hash {
+    size_t operator()(const glm::ivec2& v) const noexcept {
+        return static_cast<size_t>(v.x * 73856093) ^ static_cast<size_t>(v.y * 19349663);
+    }
 };
 
 struct IVec3Hash {
@@ -49,6 +124,13 @@ struct IVec3Hash {
     }
 };
 
+// Useful concepts
+template<typename T>
+concept Streamable = requires(std::ostream& os, const T& value) {
+    { os << value } -> std::same_as<std::ostream&>;
+};
+
+// Bitset for compact bit packing
 template<size_t N>
 struct Bitset {
     const static size_t BITSET_SIZE = (N + 31) / 32;

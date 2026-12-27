@@ -97,7 +97,7 @@ std::vector<glm::ivec3> GPUStream::fetch_feedback() {
     );
 
     return brickIndices | 
-        std::ranges::views::transform([](const uint32_t& i) { return index2coord<BRICK2WORLD>(i); }) | 
+        std::ranges::views::transform([](const uint32_t& i) { return BrickGrid::index2coord(i); }) | 
         std::ranges::to<std::vector>();
 }
 

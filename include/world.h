@@ -14,16 +14,15 @@
 // Update and upload brickGrid indices according to new world center position, potentially loading in new chunks.
 // Generate and upload brickmaps according to GPU requests.
 class World {
-    using ChunkGrid = Grid<Chunk, CHUNK2WORLD>;
-    using BrickGrid = Grid<BrickPointer, BRICK2WORLD>;
+    using ChunkGrid = Grid3D<Chunk, CHUNK2WORLD>;
+    using BrickGrid = Grid3D<BrickPointer, BRICK2WORLD>;
 
     struct BrickmapEntry {
         glm::ivec3 brickCoord;
-        std::atomic<uint32_t> lodColor{0};
         std::future<Brickmap> future;
 
         BrickmapEntry(glm::ivec3 coord, std::future<Brickmap> fut) : 
-            brickCoord(coord), lodColor(0), future(std::move(fut)) {}
+            brickCoord(coord), future(std::move(fut)) {}
     };
 
     private:

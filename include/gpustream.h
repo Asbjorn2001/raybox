@@ -16,7 +16,7 @@ constexpr size_t MAX_FEEDBACK = BRICK2WORLD * 8;
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
 class GPUStream {
-    using BrickGrid = Grid<BrickPointer, BRICK2WORLD>;
+    using BrickGrid = Grid3D<BrickPointer, BRICK2WORLD>;
     struct FeedbackBuffer {
         uint32_t count;
         uint32_t brickIndices[MAX_FEEDBACK];

@@ -1,10 +1,8 @@
-# TODO: Implement debug and release commands
-DEBUG = -g -fsanitize=address
-RELEASE = -O2 -DNDEBUG
-
 CXX = g++
-CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP $(RELEASE)
+CXXFLAGS = -Iinclude -std=c++23 -Wall -MMD -MP
 
+DEBUG = -g -O0 -fsanitize=address
+RELEASE = -O2 -DNDEBUG
 
 BIN = raybox
 LIB = -lglfw
@@ -21,6 +19,17 @@ DEPS = $(OBJECTS:.o=.d)
 
 MAIN = main.cpp
 
+# Default configuration
+BUILD ?= release
+
+ifeq ($(BUILD),debug)
+    CXXFLAGS += $(DEBUG)
+else ifeq ($(BUILD),release)
+    CXXFLAGS += $(RELEASE)
+else
+    $(error Invalid BUILD configuration: $(BUILD))
+endif
+
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
@@ -32,6 +41,21 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(OBJDIR)
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.c | $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+.PHONY: all build debug release run clean
+
+all: run
+
+build: $(BIN)
+
+debug:
+	$(MAKE) BUILD=debug run
+
+release:
+	$(MAKE) BUILD=release run
+
+run: $(BIN)
+	./$(BIN)
 
 build: $(BIN)
 

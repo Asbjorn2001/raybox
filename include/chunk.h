@@ -3,11 +3,14 @@
 #include "common.h"
 #include "brickmap.h"
 #include "tasks.h"
+#include "terrain.h"
 #include <future>
 
+constexpr int MAX_CHUNKS = CHUNK2WORLD * CHUNK2WORLD * CHUNK2WORLD / 8;
+
 struct Chunk {
-    using VoxelGrid = Grid<Voxel, VOXEL2CHUNK>;
-    using BrickGrid = Grid<Brickmap, BRICK2CHUNK>;
+    using VoxelGrid = Grid3D<Voxel, VOXEL2CHUNK>;
+    using BrickGrid = Grid3D<Brickmap, BRICK2CHUNK>;
 
     BrickGrid brickGrid;
     glm::ivec3 chunkCoord;
@@ -15,7 +18,7 @@ struct Chunk {
     Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : chunkCoord(chunkCoord) {
         auto slice = brickGrid.flat_slice();
         for (auto [index, brickmap] : std::views::enumerate(slice)) {
-            auto brickCoord = index2coord<BrickGrid::AXIS>(index); 
+            auto brickCoord = BrickGrid::index2coord(index);
             auto base = brickCoord * VOXEL2BRICK;
             brickmap = Brickmap(voxels.box_slice(base, base + VOXEL2BRICK));
         }
@@ -27,13 +30,14 @@ struct Chunk {
     bool has_geometry();
 };
 
-constexpr int MAX_CHUNKS = CHUNK2WORLD * CHUNK2WORLD * CHUNK2WORLD / 8;
-
 class ChunkGenerator {
     private:
+    Terrain terrain;
 
     public:
-    Chunk generate(glm::ivec3 chunkCoord);
+    ChunkGenerator();
+
+    Chunk generate(const glm::ivec3& chunkCoord);
 };
 
 class ChunkPool {
@@ -50,7 +54,7 @@ class ChunkPool {
     ChunkGenerator generator;
 
     // Chunk generating workers
-    WorkerPool workers{4};
+    WorkerPool workers{8};
 
     Chunk load(const glm::ivec3& chunkCoord);
     void evict();

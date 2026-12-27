@@ -1,5 +1,8 @@
 #pragma once
 
+// TODO: Reorganize/refactor this file
+// TODO: Cleanup header files
+
 #include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/vec4.hpp>
@@ -19,6 +22,7 @@
 #include <memory>
 #include <algorithm>
 #include <ranges>
+#include <cmath>
 #include <cassert>
 #include "glad/glad.h"
 
@@ -40,17 +44,40 @@ constexpr int VOXEL2CHUNK = BRICK2CHUNK * VOXEL2BRICK;
 // Number of voxels per axis
 constexpr int VOXEL2WORLD = BRICK2WORLD * VOXEL2BRICK;
 
-enum MaterialType : uint8_t {
-    AIR         = 0,
-    GRASS       = 1,
-    DIRT        = 2,
-    STONE       = 3,
+#define VOXEL_TYPES(X) \
+    /* name                 r   g   b   a   reflect  shine */ \
+    X(AIR,                  0,  0,  0, 255, 0.0f,    0.0f) \
+    X(GRASS,               15, 87, 25, 255, 0.0f,    0.0f) \
+    X(DIRT,                64, 30,  8, 255, 0.0f,    0.0f) \
+    X(STONE,              130,130,130, 255, 0.0f,    0.0f) \
+    X(SNOW,               240,240,240, 255, 0.0f,    0.0f) \
+    X(OAK_WOOD,           120, 81, 49, 255, 0.0f,    0.0f) \
+    X(OAK_LEAVES,          42,173, 59, 255, 0.0f,    0.0f) \
+    X(SPRUCE_WOOD,         59, 43, 30, 255, 0.0f,    0.0f) \
+    X(SPRUCE_LEAVES,      20,  64, 26, 255, 0.0f,    0.0f) \
+    X(WATER,              14, 139,235, 255, 0.3f,    0.0f) \
+    X(ICE,                171,234,237, 255, 0.7f,    0.0f) \
+
+enum Voxel : uint8_t {
+#define X(name, ...) name,
+    VOXEL_TYPES(X)
+#undef X
+    VOXEL_COUNT
 };
 
-struct Voxel {
-    Voxel(MaterialType m = AIR) : value(m) {}
-    uint8_t value = AIR;
-};
+
+constexpr uint32_t from_rgba(uint8_t r, uint8_t g, uint8_t b, uint32_t a = 255) {
+    return (uint32_t(r) << 24) | (uint32_t(g) << 16) | (uint32_t(b) << 8) | uint32_t(a);
+}
+
+constexpr glm::ivec4 unpack32(uint32_t n) {
+    return {
+        (n >> 24) & 0xFF,
+        (n >> 16) & 0xFF,
+        (n >> 8)  & 0xFF,
+         n        & 0xFF,
+    };
+}
 
 struct Material {
     uint32_t color;
@@ -58,37 +85,15 @@ struct Material {
     float shininess;
 };
 
-constexpr uint32_t from_rgba(uint8_t r, uint8_t g, uint8_t b, uint32_t a = 255) {
-    return (uint32_t(r) << 24) | (uint32_t(g) << 16) | (uint32_t(b) << 8) | uint32_t(a);
+inline constexpr std::array<Material, 256> materials = [] {
+    std::array<Material, 256> m{}; // unknown IDs default to AIR/zero
+#define X(name, r,g,b,a,refl,shine) \
+    m[static_cast<uint8_t>(name)] = Material{from_rgba(r,g,b,a), refl, shine};
+    VOXEL_TYPES(X)
+#undef X
+    return m;
+}();
+
+inline constexpr const Material& material_of(uint8_t v) {
+    return materials[v]; // v is always < 256
 }
-
-constexpr Material air{
-    .color = from_rgba(0, 0, 0),
-    .reflectivity = 0.0,
-    .shininess = 0.0,
-};
-
-constexpr Material grass{
-    .color = from_rgba(0, 255, 0),
-    .reflectivity = 0.0,
-    .shininess = 0.0,
-};
-
-constexpr Material dirt{
-    .color = from_rgba(64, 30, 8),
-    .reflectivity = 0.0,
-    .shininess = 0.0,
-};
-
-constexpr Material stone{
-    .color = from_rgba(130, 130, 130),
-    .reflectivity = 0.0,
-    .shininess = 0.0,
-};
-
-constexpr Material materials[256] = {
-    air,
-    grass, 
-    dirt,
-    stone,
-};
