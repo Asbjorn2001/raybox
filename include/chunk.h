@@ -28,7 +28,7 @@ struct Chunk {
         }
     }
 
-    Voxel get(const glm::ivec3& localCoord);
+    Voxel get(const glm::ivec3& localCoord) const;
     void set(const glm::ivec3& localCoord, Voxel voxel);
     Voxel remove(const glm::ivec3& localCoord);
     bool has_geometry();

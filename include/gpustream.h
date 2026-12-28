@@ -6,10 +6,10 @@
 #include <glad/glad.h>
 
 constexpr int MAX_BRICKMAPS = BRICK2WORLD * BRICK2WORLD * BRICK2WORLD / 8;
-constexpr size_t MAX_SETS = MAX_BRICKMAPS / 4;
+constexpr size_t MAX_SETS = MAX_BRICKMAPS / 8;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-constexpr size_t MAX_FEEDBACK = BRICK2WORLD * BRICK2WORLD / 16;
+constexpr size_t MAX_FEEDBACK = BRICK2WORLD * BRICK2WORLD / 8;
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
@@ -18,6 +18,11 @@ constexpr size_t MAX_FEEDBACK = BRICK2WORLD * BRICK2WORLD / 16;
 // Keep BrickGrid (pointers) up to date.
 class GPUStream {
     using BrickGrid = Grid3D<BrickPointer, BRICK2WORLD>;
+    struct RawBrickmap {
+        uint32_t solidMask[Brickmap::Bitset::WORD_COUNT];
+        uint32_t voxelPointer;
+        uint32_t lodColor;
+    };
     struct FeedbackBuffer {
         uint32_t count;
         uint32_t brickIndices[MAX_FEEDBACK];

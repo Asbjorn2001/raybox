@@ -7,8 +7,11 @@
 #include <utils.h>
 #include <future>
 
-constexpr int TERRAIN_MAP_SIZE = 16; // Number of samples per terrain map axis
-constexpr int SAMPLE_RESOLUTION = 30; // 30m between samples
+// Number of samples on a terrain map axis
+constexpr int TERRAIN_MAP_SIZE = 16; 
+
+// Number of voxels between each terrain sample
+constexpr int SAMPLE_RESOLUTION = 16; 
 
 // Lenght of a terrain map in voxels
 constexpr int VOXEL2TERRAIN = TERRAIN_MAP_SIZE * SAMPLE_RESOLUTION; 

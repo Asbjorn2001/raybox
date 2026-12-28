@@ -1,6 +1,6 @@
 #include <chunk.h>
 
-Voxel Chunk::get(const glm::ivec3& localCoord) {
+Voxel Chunk::get(const glm::ivec3& localCoord) const {
     auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
     auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
     auto brickmap = brickGrid[brickCoord];
@@ -22,7 +22,7 @@ Voxel Chunk::remove(const glm::ivec3& localCoord) {
 }
 
 bool Chunk::has_geometry() {
-    for (auto& brickmap : brickGrid.box_slice()){
+    for (const auto& brickmap : brickGrid.flat_slice()){
         if (brickmap.has_geometry())
             return true;
     }
@@ -129,6 +129,6 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chun
 }
 
 Chunk ChunkPool::load(const glm::ivec3& chunkCoord) {
-    // TODO: Load from disk when available
+    // TODO: Load from disk when available, indlude LOD color
     return generator.generate(chunkCoord);
 }

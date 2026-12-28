@@ -5,6 +5,10 @@
 // layout(location = 1) out vec3 normal;
 // layout(location = 2) out uint voxel;
 out vec4 fragment;
+// TODO: Add chunk geometry grid for faster traversal
+// TODO: Create fog for unloaded brickmaps
+// TODO: Apply post-processing pass for unloaded brickmaps
+// TODO: Create texture for materials
 
 // Camera uniforms
 uniform mat4 inverseVP;
@@ -16,7 +20,7 @@ uniform uint GRID_DIM;
 
 const uint BRICK_DIM = 8;
 const uint BITSET_SIZE = 512 / 32;
-const uint LOD_DISTANCE = 128; // Meassured in brickmaps
+const uint LOD_DISTANCE = 96; // Meassured in brickmaps
 const float epsilon = 1e-9;
 
 struct Brickmap {
@@ -247,6 +251,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
 
             RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap, 64);
             if (data.hit) {
+                data.hitPos += i == 0 ? vec3(0.0) : hitPos * BRICK_DIM;
                 return data;
             }
         } else if (!loaded) { // Load unloaded brickmaps
@@ -270,6 +275,22 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
     return RayData(false, vec3(0.0), vec3(0.0), 0, vec3(0.0));
 }
 
+vec3 applyFog(vec3 rgb, float distance, vec3 rayDir, vec3 sunDir) {
+    // 1. Calculate exponential fog factor (adjust 0.02 for fog density)
+    float fogAmount = 1.0 - exp(-distance * 0.01);
+
+    // 2. Define the sky/miss color (with optional sun glow)
+    float sunAmount = max(dot(rayDir, sunDir), 0.0);
+    vec3 fogColor = mix(
+        vec3(0.5, 0.6, 0.7), // Base blue-grey fog color
+        vec3(1.0, 0.9, 0.7), // Warm sun scatter color
+        pow(sunAmount, 8.0)
+    );
+
+    // 3. Blend the surface color with the fog color
+    return mix(rgb, fogColor, fogAmount);
+}
+
 void main() {
     // Convert camera position to the brick coordinate system.
     vec3 rayOrigin = cameraPos / BRICK_DIM;
@@ -289,16 +310,23 @@ void main() {
     rayDir.y = rayDir.y == 0.0 ? epsilon : rayDir.y;
     rayDir.z = rayDir.z == 0.0 ? epsilon : rayDir.z;
 
-    vec3 lightDir = normalize(vec3(0.2, 0.4, 0.8));
+    vec3 sunDir = normalize(vec3(0.2, 0.8, 0.3));
+
+    vec3 color = vec3(0.0);
+
+    float d = GRID_DIM; // Set to max distance
 
     RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir, 512);
     if (cameraRay.hit) {
-        vec3 color = unpackColor(cameraRay.color);
-        float diffuse = max(0.0, dot(lightDir, cameraRay.normal));
+        vec3 voxelColor = unpackColor(cameraRay.color);
+        float diffuse = max(0.0, dot(sunDir, cameraRay.normal));
         float ambient = 0.2;
-        fragment = vec4((ambient + diffuse) * color, 1.0);
-    } else {
-        fragment = vec4(0.0);
+        d = distance(cameraPos, cameraRay.hitPos) / BRICK_DIM;
+        color = (ambient + diffuse) * voxelColor;
     }
+
+    color = applyFog(color, d, rayDir, sunDir);
+
+    fragment = vec4(color, 1.0);
 }
 

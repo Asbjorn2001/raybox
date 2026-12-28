@@ -110,7 +110,6 @@ void GPUStream::upload_request_flags(const Bitset<BrickGrid::VOLUME>& flags) {
     );
 }
 
-// TODO: Make a function that constructs the raw brickmap without copying solidmask
 GLuint GPUStream::upload_brickmap(const Brickmap& brickmap) {
     auto voxelResult = voxelAllocator.malloc(brickmap.voxels.size());
     if (!voxelResult) {
@@ -128,12 +127,7 @@ GLuint GPUStream::upload_brickmap(const Brickmap& brickmap) {
 
     size_t brickmapOffset = *brickmapResult;
 
-    // RawBrickmap rawBrickmap = {
-    //     .solidMask = brickmap.solidMask,
-    //     .voxelPointer = static_cast<uint32_t>(voxelOffset),
-    //     .lodColor = brickmap.lodColor,
-    // };
-
+    // Save the voxel offset for deletion
     voxelPointers[brickmapOffset] = voxelOffset;
 
     glNamedBufferSubData(
@@ -153,7 +147,7 @@ GLuint GPUStream::upload_brickmap(const Brickmap& brickmap) {
     uint32_t metaData[2] = {static_cast<uint32_t>(voxelOffset), brickmap.lodColor};
     glNamedBufferSubData(
         brickmapBuffer,
-        brickmapOffset * sizeof(RawBrickmap) + Brickmap::Bitset::SIZE,
+        brickmapOffset * sizeof(RawBrickmap) + sizeof(RawBrickmap::solidMask),
         2 * sizeof(uint32_t),
         (void*)&metaData
     );

@@ -8,13 +8,11 @@ World::World(const glm::ivec3& worldCenter) {
     baseBrickCoord = baseChunkCoord * BRICK2CHUNK;
     baseVoxelCoord = baseBrickCoord * VOXEL2BRICK;
 
-    // Upload brickgrid to GPU (default is unloaded)
+    // Upload brickgrid to GPU (default is empty + unloaded)
     gpuStream.upload_brickgrid(brickGrid);
 }
 
-glm::ivec3 World::base_coord() const {
-    return baseVoxelCoord;
-}
+glm::ivec3 World::base_coord() const { return baseVoxelCoord; }
 
 Voxel World::get(const glm::ivec3& worldCoord) {
     auto brickCoord = Brickmap::VoxelGrid::upper(worldCoord);
@@ -37,6 +35,8 @@ Voxel World::remove(const glm::ivec3& worldCoord) {
     return brickmap.remove(Brickmap::VoxelGrid::inner(worldCoord));
 }
 
+// TODO: Find a solution to stalling/blocked brickmap request threads due to waiting for
+// terrain server.
 void World::update(const glm::ivec3& worldCenter) {
     // Pointers to brickmaps to delete after brickgrid update
     std::vector<uint32_t> brickmapsToDelete;
@@ -49,7 +49,6 @@ void World::update(const glm::ivec3& worldCenter) {
 
         // Compute new local from world brick coord
         auto newLocal = entry.brickCoord - baseBrickCoord;
-
 
         if (entry.future.wait_for(std::chrono::seconds(0))
                 != std::future_status::ready) {
@@ -129,6 +128,9 @@ void World::update(const glm::ivec3& worldCenter) {
 
         gridMoved = true;
     }
+
+    std::cout << std::format("Processed: {}, Requested: {}, Remaining: {}\n", 
+            processed, gpuRequests.size(), brickmapRequests.size());
 
     // 4. Update GPU data
     // Rebuild request flags if grid moved, to avoid duplicate requests

@@ -26,8 +26,8 @@ class Grid3D {
     public:
     static const int LENGTH = N; // Length of an axis
     static const int AREA = N * N; // Area of a side
-    static const int VOLUME = N * N * N; // Total volume of the box
-    static const int SIZE = VOLUME * sizeof(T);
+    static const int VOLUME = N * N * N; // Total volume of the grid
+    static const int SIZE = VOLUME * sizeof(T); // Size of grid in bytes
 
     Grid3D() : grid(std::make_unique<T[]>(VOLUME)) {}
 
@@ -291,7 +291,7 @@ class Grid2D {
     public:
     static const int LENGTH = N; // Length of an axis
     static const int AREA = N * N; // Area of a side
-    static const int SIZE = AREA * sizeof(T);
+    static const int SIZE = AREA * sizeof(T); // Total size of grid in bytes
 
     Grid2D() : grid(std::make_unique<T[]>(AREA)) {}
 

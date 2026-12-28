@@ -36,12 +36,6 @@ struct Brickmap {
 
 Brickmap preprocess(const Brickmap& brickmap);
 
-struct RawBrickmap {
-    uint32_t solidMask[Brickmap::Bitset::WORD_COUNT];
-    uint32_t voxelPointer;
-    uint32_t lodColor;
-};
-
 struct BrickPointer {
     uint32_t bits = 0; // Defaults to unloaded with no geometry
 
@@ -60,23 +54,23 @@ struct BrickPointer {
         return BrickPointer((pointer << 8) | 0x3);
     }
 
-    uint32_t pointer() {
+    uint32_t pointer() const {
         return bits >> 8;
     }
 
-    uint32_t lod_color() {
+    uint32_t lod_color() const {
         return bits >> 8;
     }
 
-    uint8_t flags() {
+    uint8_t flags() const {
         return uint8_t(bits & 0xFF);
     }
 
-    bool has_geometry() {
+    bool has_geometry() const {
         return bits & 0x1;
     }
 
-    bool is_loaded() {
+    bool is_loaded() const {
         return bits & 0x2;
     }
 
