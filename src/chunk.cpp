@@ -1,5 +1,4 @@
-#include "chunk.h"
-#include "grid.h"
+#include <chunk.h>
 
 Voxel Chunk::get(const glm::ivec3& localCoord) {
     auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
@@ -33,16 +32,20 @@ bool Chunk::has_geometry() {
 ChunkGenerator::ChunkGenerator() {}
 
 Chunk ChunkGenerator::generate(const glm::ivec3& chunkCoord) {
-    // TODO: Optimize by fast checking elevation, and returnig an empty chunk
-    Chunk::VoxelGrid voxels;
     auto voxelCoord = Chunk::VoxelGrid::lower(chunkCoord);
     auto base = glm::ivec2{voxelCoord.x, voxelCoord.z};
     auto region = terrain.terrain_at(base, base + glm::ivec2{VOXEL2CHUNK});
+
+    // Early exit for empty chunks
+    if (int(std::round(region.heighest_elevation())) < voxelCoord.y)
+        return Chunk(chunkCoord);
+
+    Chunk::VoxelGrid voxels;
     for (const auto [coord, sample] : enumerate2d(region.slice)) {
         int x = coord.x; int z = coord.y;
         for (int y = 0; y < VOXEL2CHUNK; ++y) {
             int height = voxelCoord.y + y;
-            int depth = sample.elevation - height;
+            int depth = int(std::round(sample.elevation)) - height;
             if (depth < 0)
                 break;
 

@@ -2,8 +2,8 @@
 #define GLFW_INCLUDE_NONE
 
 #include <GLFW/glfw3.h>
-#include "world.h"
-#include "gl.h"
+#include <world.h>
+#include <gl.h>
 
 void error_callback(int error, const char* description)
 {
@@ -90,9 +90,9 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
-    Player player = { glm::vec3{410*30, 466, -120*30}, 0.0, 0.0 };
+    Player player = { glm::vec3{-6400.0, 700.0, -1000.0}, 0.0, 0.0 };
+    // Player player = { glm::vec3{0.0, 0.0, 0.0}, 0.0, 0.0 };
     World world{glm::ivec3(0)};
-    // print(world.brickGrid);
 
     GLuint screenVao = generate_vao(screenQuad);
 
@@ -166,6 +166,10 @@ int main() {
         player.rotate(pitch, yaw);
         player.move(dp * speed);
 
+        if (glm::any(glm::notEqual(dp, glm::vec3{0.0}))) {
+            std::cout << std::format("Position: {}, {}, {}\n", player.position.x, player.position.y, player.position.z);
+        }
+
         world.update(player.position);
 
         glm::vec3 localCameraPos = camera.position - glm::vec3(world.base_coord());
@@ -188,8 +192,7 @@ int main() {
 
         // Logging
         if (nextLogTime - time < 0) {
-            std::cout << std::format("Time: {}s\n", time);
-            std::cout << std::format("Position: {}, {}, {}\n", player.position.x, player.position.y, player.position.z);
+            // std::cout << std::format("Time: {}s\n", time);
             nextLogTime += 5.0;
         }
     }

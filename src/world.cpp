@@ -1,4 +1,4 @@
-#include "world.h"
+#include <world.h>
 
 World::World(const glm::ivec3& worldCenter) {
     auto centerChunkCoord = Chunk::VoxelGrid::upper(worldCenter + VOXEL2CHUNK / 2);
@@ -44,7 +44,7 @@ void World::update(const glm::ivec3& worldCenter) {
 
     // 1. Check all ready futures, and upload brickmaps
     size_t processed = 0;
-    for (auto it = brickmapRequests.begin(); it != brickmapRequests.end() && processed < MAX_FEEDBACK * 8;) {
+    for (auto it = brickmapRequests.begin(); it != brickmapRequests.end() && processed < MAX_FEEDBACK * 4;) {
         auto& entry = *it;
 
         // Compute new local from world brick coord

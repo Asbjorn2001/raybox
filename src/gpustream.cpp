@@ -48,7 +48,7 @@ GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)
     Bitset<BrickGrid::VOLUME> flags{};
     glNamedBufferStorage(
         requestFlagsBuffer,
-        sizeof(flags),
+        flags.SIZE,
         flags.data(),
         GL_DYNAMIC_STORAGE_BIT
     );
@@ -101,16 +101,17 @@ std::vector<glm::ivec3> GPUStream::fetch_feedback() {
         std::ranges::to<std::vector>();
 }
 
-void GPUStream::upload_request_flags(Bitset<BrickGrid::VOLUME>& flags) {
+void GPUStream::upload_request_flags(const Bitset<BrickGrid::VOLUME>& flags) {
     glNamedBufferSubData(
         requestFlagsBuffer,
         0,
-        sizeof(flags),
+        flags.SIZE,
         flags.data()
     );
 }
 
-GLuint GPUStream::upload_brickmap(Brickmap& brickmap) {
+// TODO: Make a function that constructs the raw brickmap without copying solidmask
+GLuint GPUStream::upload_brickmap(const Brickmap& brickmap) {
     auto voxelResult = voxelAllocator.malloc(brickmap.voxels.size());
     if (!voxelResult) {
         // TODO: Handle full voxel pool
@@ -127,11 +128,11 @@ GLuint GPUStream::upload_brickmap(Brickmap& brickmap) {
 
     size_t brickmapOffset = *brickmapResult;
 
-    RawBrickmap rawBrickmap = {
-        .solidMask = brickmap.solidMask,
-        .voxelPointer = static_cast<uint32_t>(voxelOffset),
-        .lodColor = brickmap.lodColor,
-    };
+    // RawBrickmap rawBrickmap = {
+    //     .solidMask = brickmap.solidMask,
+    //     .voxelPointer = static_cast<uint32_t>(voxelOffset),
+    //     .lodColor = brickmap.lodColor,
+    // };
 
     voxelPointers[brickmapOffset] = voxelOffset;
 
@@ -145,8 +146,16 @@ GLuint GPUStream::upload_brickmap(Brickmap& brickmap) {
     glNamedBufferSubData(
         brickmapBuffer,
         brickmapOffset * sizeof(RawBrickmap),
-        sizeof(RawBrickmap),
-        (void*)&rawBrickmap
+        Brickmap::Bitset::SIZE,
+        brickmap.solidMask.data()
+    );
+
+    uint32_t metaData[2] = {static_cast<uint32_t>(voxelOffset), brickmap.lodColor};
+    glNamedBufferSubData(
+        brickmapBuffer,
+        brickmapOffset * sizeof(RawBrickmap) + Brickmap::Bitset::SIZE,
+        2 * sizeof(uint32_t),
+        (void*)&metaData
     );
 
     return brickmapOffset;
@@ -158,7 +167,7 @@ void GPUStream::delete_brickmap(GLuint pointer) {
     brickmapAllocator.free(pointer);
 }
 
-void GPUStream::upload_brickgrid(BrickGrid& brickGrid) {
+void GPUStream::upload_brickgrid(const BrickGrid& brickGrid) {
     glNamedBufferSubData(
         brickGridBuffer,
         0,

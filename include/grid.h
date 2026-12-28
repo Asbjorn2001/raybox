@@ -1,6 +1,6 @@
 #pragma once
 
-#include "utils.h"
+#include <utils.h>
 #include <cstring>
 #include <tuple>
 #include <utility>
@@ -111,6 +111,12 @@ class Grid3D {
     /// Shifts the grid in the direction of delta, setting out-of-bounds values to default values,
     /// returning all deleted values.
     std::vector<T> shift(const glm::ivec3& d) {
+        if (glm::any(glm::greaterThanEqual(glm::abs(d), glm::ivec3(static_cast<int>(N))))) {
+            std::vector<T> deleted(grid.get(), grid.get() + VOLUME);
+            grid = std::make_unique<T[]>(VOLUME); // fresh default grid
+            return deleted;
+        }
+
         auto dst = std::make_unique<T[]>(VOLUME);
         std::vector<T> deleted;
 
@@ -202,10 +208,10 @@ class BoxSlice {
         using pointer           = T*;  
 
         Iterator(G& grid, glm::ivec3 start, glm::ivec3 end, glm::ivec3 coord) :
-            grid(grid), start(start), end(end), c(coord) {}
+            grid(&grid), start(start), end(end), c(coord) {}
 
-        reference operator*() const { return grid[c]; }
-        pointer operator->() { return &grid[c]; }
+        reference operator*() const { return (*grid)[c]; }
+        pointer operator->() { return &(*grid)[c]; }
 
         // Prefix increment
         Iterator& operator++() { 
@@ -230,10 +236,10 @@ class BoxSlice {
         glm::ivec3 coord() const { return c - start; }
 
         private:
-        G& grid;
-        glm::ivec3 c;
-        glm::ivec3 start;
-        glm::ivec3 end;
+        G* grid = nullptr;
+        glm::ivec3 c{};
+        glm::ivec3 start{};
+        glm::ivec3 end{};
     };
 
     Iterator begin() { return  Iterator {grid, s, e, s}; }
@@ -389,10 +395,10 @@ class PlaneSlice {
         using pointer           = T*;  
 
         Iterator(G& grid, glm::ivec2 start, glm::ivec2 end, glm::ivec2 coord) :
-            grid(grid), start(start), end(end), c(coord) {}
+            grid(&grid), start(start), end(end), c(coord) {}
 
-        reference operator*() const { return grid[c]; }
-        pointer operator->() { return &grid[c]; }
+        reference operator*() const { return (*grid)[c]; }
+        pointer operator->() { return &(*grid)[c]; }
 
         // Prefix increment
         Iterator& operator++() { 
@@ -413,10 +419,10 @@ class PlaneSlice {
         glm::ivec2 coord() const { return c - start; }
 
         private:
-        G& grid;
-        glm::ivec2 c;
-        glm::ivec2 start;
-        glm::ivec2 end;
+        G* grid = nullptr;
+        glm::ivec2 c{};
+        glm::ivec2 start{};
+        glm::ivec2 end{};
     };
 
     Iterator begin() { return  Iterator {grid, s, e, s}; }

@@ -2,13 +2,14 @@
 
 #include <common.h>
 #include <brickmap.h>
-#include "allocator.h"
+#include <allocator.h>
+#include <glad/glad.h>
 
 constexpr int MAX_BRICKMAPS = BRICK2WORLD * BRICK2WORLD * BRICK2WORLD / 8;
 constexpr size_t MAX_SETS = MAX_BRICKMAPS / 4;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-constexpr size_t MAX_FEEDBACK = BRICK2WORLD * 8;
+constexpr size_t MAX_FEEDBACK = BRICK2WORLD * BRICK2WORLD / 16;
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
@@ -40,12 +41,12 @@ class GPUStream {
     public:
     GPUStream(); 
 
-    GLuint upload_brickmap(Brickmap& brickmap);
+    GLuint upload_brickmap(const Brickmap& brickmap);
     void delete_brickmap(GLuint pointer);
 
-    void upload_brickgrid(BrickGrid& brickGrid);
+    void upload_brickgrid(const BrickGrid& brickGrid);
     void upload_brick_pointer(BrickPointer pointer, size_t index);
-    void upload_request_flags(Bitset<BrickGrid::VOLUME>& flags);
+    void upload_request_flags(const Bitset<BrickGrid::VOLUME>& flags);
 
     std::vector<glm::ivec3> fetch_feedback();
 

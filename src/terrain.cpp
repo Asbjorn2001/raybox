@@ -1,20 +1,21 @@
-#include "terrain.h"
+#include <terrain.h>
 
 // TODO: Use ML to find cutoffs between biomes
 Terrain::Terrain() 
-    : terrainCli(httplib::Client("http://localhost:8000")) {
-        auto response = terrainCli.Post(
+    : terrainCli(httplib::Client("http://localhost:8000")) 
+{
+    auto response = terrainCli.Post(
             "/seed",
             R"({"seed": 1})",
             "application/json"
-        );
+            );
 
-if (response) {
-    std::cout << std::format("seed: {}\n", response->body);
-} else {
-    std::cerr << "Request failed: " << response.error() << '\n';
-}
+    if (response) {
+        std::cout << response->body << std::endl;
+    } else {
+        std::cerr << "Seed request failed: " << response.error() << '\n';
     }
+}
 
 static size_t parse_dimension(
     const httplib::Response& response,
@@ -106,7 +107,7 @@ TerrainData parse_terrain_response(
 
         auto& sample = result.samples[i];
 
-        sample.elevation = std::bit_cast<int16_t>(elevationBits);
+        sample.elevation = static_cast<float>(std::bit_cast<int16_t>(elevationBits));
 
         const char* climate = climateData + i * 16;
 
@@ -142,9 +143,9 @@ TerrainMap::TerrainMap(const TerrainData& data) {
                     auto voxelCoord = baseCoord + glm::ivec2{xInner, zInner};
 
                     // Lerp between samples
-                    float tRight = float(xInner) / float(SAMPLE_RESOLUTION);
+                    float tRight = fade(float(xInner) / float(SAMPLE_RESOLUTION));
                     float tLeft = 1.0 - tRight;
-                    float tTop = float(zInner) / float(SAMPLE_RESOLUTION);
+                    float tTop = fade(float(zInner) / float(SAMPLE_RESOLUTION));
                     float tBottom = 1.0 - tTop;
 
                     auto sample = 
@@ -246,6 +247,15 @@ void Terrain::evict() {
         if (!removed)
             break;
     }
+}
+
+float Terrain::Region::heighest_elevation() {
+    auto it = std::max_element(
+        slice.begin(),
+        slice.end(),
+        [](const auto& a, const auto& b) { return a.elevation < b.elevation; }
+    );
+    return it->elevation;
 }
 
 TerrainSample Terrain::terrain_at(const glm::ivec2& worldCoord) {

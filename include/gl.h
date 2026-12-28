@@ -1,6 +1,7 @@
 #pragma once
 
-#include "common.h"
+#include <common.h>
+#include <glad/glad.h>
 
 std::optional<GLuint> create_program(
     std::optional<std::string> vertexShaderText = std::nullopt,

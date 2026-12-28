@@ -1,9 +1,9 @@
 #pragma once
 
-#include "common.h"
-#include "brickmap.h"
-#include "tasks.h"
-#include "terrain.h"
+#include <common.h>
+#include <brickmap.h>
+#include <tasks.h>
+#include <terrain.h>
 #include <future>
 
 constexpr int MAX_CHUNKS = CHUNK2WORLD * CHUNK2WORLD * CHUNK2WORLD / 8;
@@ -15,6 +15,10 @@ struct Chunk {
     BrickGrid brickGrid;
     glm::ivec3 chunkCoord;
 
+    // Empty chunk
+    Chunk(const glm::ivec3& chunkCoord) : chunkCoord(chunkCoord) {}
+
+    // Chunk generated from a voxel grid
     Chunk(const glm::ivec3& chunkCoord, VoxelGrid& voxels) : chunkCoord(chunkCoord) {
         auto slice = brickGrid.flat_slice();
         for (auto [index, brickmap] : std::views::enumerate(slice)) {
@@ -54,7 +58,7 @@ class ChunkPool {
     ChunkGenerator generator;
 
     // Chunk generating workers
-    WorkerPool workers{8};
+    WorkerPool workers{4};
 
     Chunk load(const glm::ivec3& chunkCoord);
     void evict();

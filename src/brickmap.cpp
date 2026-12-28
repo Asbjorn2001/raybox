@@ -1,4 +1,4 @@
-#include "brickmap.h"
+#include <brickmap.h>
 
 Voxel Brickmap::get(const glm::ivec3& localCoord) const {
     assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
@@ -88,23 +88,4 @@ Brickmap preprocess(const Brickmap& brickmap) {
     newBrickmap.lodColor = material_of(maxIdx).color;
 
     return newBrickmap;
-}
-
-void print(const Brickmap& brickmap) {
-    int count = 0;
-    for (auto word : brickmap.solidMask.bits) {
-        for (int i = 0; i < 32; i++) {
-            size_t index = count * 32 + i;
-            auto coord = Brickmap::VoxelGrid::index2coord(index);
-
-            if (coord.z == 0) std::cout << "\n";
-
-            if (brickmap.solidMask.test(index))
-                std::cout << "1";
-            else 
-                std::cout << "0";
-
-        }
-        count++;
-    }
 }

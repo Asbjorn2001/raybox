@@ -1,10 +1,10 @@
 #pragma once
 
-#include "common.h"
-#include "grid.h"
-#include "httplib.h"
-#include "perlin.h"
-#include "utils.h"
+#include <common.h>
+#include <grid.h>
+#include <httplib.h>
+#include <perlin.h>
+#include <utils.h>
 #include <future>
 
 constexpr int TERRAIN_MAP_SIZE = 16; // Number of samples per terrain map axis
@@ -27,12 +27,12 @@ struct ClimateData {
 };
 
 struct TerrainSample {
-    int16_t elevation;
+    float elevation;
     ClimateData climate;
 
     TerrainSample operator*(float scalar) const {
         return {
-            .elevation = int16_t(std::round(elevation * scalar)),
+            .elevation = elevation * scalar,
             .climate = {
                 .temperature = climate.temperature * scalar,
                 .temperatureSeasonality = climate.temperatureSeasonality * scalar,
@@ -44,7 +44,7 @@ struct TerrainSample {
 
     TerrainSample operator+(const TerrainSample& other) const {
         return {
-            .elevation = int16_t(elevation + other.elevation),
+            .elevation = elevation + other.elevation,
             .climate = {
                 .temperature = climate.temperature + other.climate.temperature,
                 .temperatureSeasonality = climate.temperatureSeasonality + other.climate.temperatureSeasonality,
@@ -55,7 +55,6 @@ struct TerrainSample {
     }
 };
 
-// TODO: Non linear interpolate between four points, to find elevation and climate for a world coordinate
 // TODO: Figure out why terrain doesnt match the explorerer
 struct TerrainData {
     size_t width;
@@ -75,10 +74,14 @@ struct TerrainData {
 struct TerrainMap {
     using TerrainGrid = Grid2D<TerrainSample, VOXEL2TERRAIN>;
 
-    // TODO: Impl non-linear interpolation
     TerrainMap(const TerrainData& data);
 
     TerrainGrid terrain;
+
+    // Improved interpolation curve
+    static float fade(float t) {
+        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    }
 };
 
 class Terrain {
@@ -90,6 +93,8 @@ class Terrain {
     struct Region {
         std::shared_ptr<TerrainMap> map;
         PlaneSlice<TerrainSample, VOXEL2TERRAIN> slice;
+
+        float heighest_elevation(); 
     };
 
     private:

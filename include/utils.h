@@ -1,8 +1,17 @@
 #pragma once
 
-#include "common.h"
+#include <common.h>
 
 std::string file2string(const std::string filePath); 
+
+inline constexpr glm::ivec4 unpack32(uint32_t n) {
+    return {
+        (n >> 24) & 0xFF,
+        (n >> 16) & 0xFF,
+        (n >> 8)  & 0xFF,
+         n        & 0xFF,
+    };
+}
 
 /// Inclusive bounds check
 inline constexpr bool in_bounds(glm::ivec2 v, glm::ivec2 l, glm::ivec2 h) {
@@ -130,30 +139,49 @@ concept Streamable = requires(std::ostream& os, const T& value) {
     { os << value } -> std::same_as<std::ostream&>;
 };
 
-// Bitset for compact bit packing
+// Heap allocated bitset for compact bit packing
 template<size_t N>
 struct Bitset {
-    const static size_t BITSET_SIZE = (N + 31) / 32;
+    const static size_t WORD_COUNT = (N + 31) / 32;
+    const static size_t SIZE = WORD_COUNT * sizeof(uint32_t);
 
-    uint32_t bits[BITSET_SIZE] = {};
+    std::unique_ptr<uint32_t[]> words;
+
+    Bitset() : words(std::make_unique<uint32_t[]>(WORD_COUNT)) {}
+    
+    // Deep copy constructor
+    Bitset(const Bitset& other) : words(std::make_unique<uint32_t[]>(WORD_COUNT)) {
+        std::copy_n(other.words.get(), WORD_COUNT, words.get());
+    }
+
+    // Deep copy assignment
+    Bitset& operator=(const Bitset& other) {
+        if (this == &other)
+            return *this;
+
+        std::copy_n(other.words.get(), WORD_COUNT, words.get());
+
+        return *this;
+    }
 
     bool test(size_t bitPos) const {
         assert(bitPos < N);
-        return (bits[bitPos / 32] & (1u << (bitPos % 32))) != 0;
+        return (words[bitPos / 32] & (1u << (bitPos % 32))) != 0;
     }
 
     void set(size_t bitPos) {
         assert(bitPos < N);
-        bits[bitPos / 32] |= (1u << (bitPos % 32));
+        words[bitPos / 32] |= (1u << (bitPos % 32));
     }
 
     void reset(size_t bitPos) {
         assert(bitPos < N);
-        bits[bitPos / 32] &= ~(1u << (bitPos % 32)); 
+        words[bitPos / 32] &= ~(1u << (bitPos % 32)); 
     }
 
     bool any() const {
-        for (uint32_t word : bits) {
+        for (int i = 0; i < WORD_COUNT; ++i) {
+            uint32_t word = words[i];
             if (word != 0) return true;
         }
         return false;
@@ -161,7 +189,8 @@ struct Bitset {
 
     size_t count() const {
         size_t count = 0;
-        for (uint32_t word : bits) {
+        for (int i = 0; i < WORD_COUNT; ++i) {
+            uint32_t word = words[i];
             count += std::popcount(word);
         }
         return count;
@@ -177,19 +206,19 @@ struct Bitset {
 
         // Count complete words.
         for (size_t i = 0; i < fullWords; ++i) {
-            count += std::popcount(bits[i]);
+            count += std::popcount(words[i]);
         }
 
         // Count remaining bits in the partial word.
-        if (remainingBits > 0 && fullWords < BITSET_SIZE) {
+        if (remainingBits > 0 && fullWords < WORD_COUNT) {
             uint32_t mask = (1u << remainingBits) - 1u;
-            count += std::popcount(bits[fullWords] & mask);
+            count += std::popcount(words[fullWords] & mask);
         }
 
         return count;
     }
 
-    uint32_t* data() {
-        return &bits[0];
+    uint32_t* data() const noexcept {
+        return words.get();
     }
 };

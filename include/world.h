@@ -1,11 +1,10 @@
 #pragma once
 
-#include "common.h"
-#include "chunk.h"
-#include "gpustream.h"
-#include "brickmap.h"
-#include "tasks.h"
-
+#include <common.h>
+#include <chunk.h>
+#include <gpustream.h>
+#include <brickmap.h>
+#include <tasks.h>
 
 
 // World generation procedure:

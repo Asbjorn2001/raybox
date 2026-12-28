@@ -1,4 +1,4 @@
-#include "gl.h"
+#include <gl.h>
 
 std::optional<GLuint> create_program(
     std::optional<std::string> vertexShaderText,

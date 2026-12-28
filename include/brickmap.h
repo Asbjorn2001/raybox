@@ -1,8 +1,8 @@
 #pragma once
 
-#include "common.h"
-#include "grid.h"
-#include "utils.h"
+#include <common.h>
+#include <voxel.h>
+#include <grid.h>
 
 struct RawBrickmap;
 
@@ -10,9 +10,10 @@ struct Brickmap {
     using VoxelGrid = Grid3D<Voxel, VOXEL2BRICK>;
 
     const static size_t VOLUME = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-    const static size_t BITSET_SIZE = Bitset<VOLUME>::BITSET_SIZE;
 
-    Bitset<VOLUME> solidMask;
+    using Bitset = Bitset<VOLUME>;
+
+    Bitset solidMask;
     std::vector<Voxel> voxels;
     uint32_t lodColor{0}; // Level of Detail color
 
@@ -34,10 +35,9 @@ struct Brickmap {
 };
 
 Brickmap preprocess(const Brickmap& brickmap);
-void print(const Brickmap& brickmap);
 
 struct RawBrickmap {
-    Bitset<Brickmap::VOLUME> solidMask;
+    uint32_t solidMask[Brickmap::Bitset::WORD_COUNT];
     uint32_t voxelPointer;
     uint32_t lodColor;
 };
