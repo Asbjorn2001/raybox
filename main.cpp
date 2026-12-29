@@ -90,9 +90,8 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
-    Player player = { glm::vec3{-6400.0, 700.0, -1000.0}, 0.0, 0.0 };
-    // Player player = { glm::vec3{0.0, 0.0, 0.0}, 0.0, 0.0 };
-    World world{glm::ivec3(0)};
+    Player player = { glm::vec3{-1500.0, 0.0, -500.0}, 0.0, 0.0 };
+    World world{glm::ivec3(player.position)};
 
     GLuint screenVao = generate_vao(screenQuad);
 
@@ -111,6 +110,7 @@ int main() {
     const GLint inverseVPLocation = glGetUniformLocation(program, "inverseVP");
     const GLint cameraPosLocation = glGetUniformLocation(program, "cameraPos");
     const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
+    const GLint baseCoordLocation = glGetUniformLocation(program, "baseCoord");
     const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
 
     double nextLogTime = 0.0;
@@ -172,6 +172,7 @@ int main() {
 
         world.update(player.position);
 
+        glm::ivec3 baseCoord = world.base_coord();
         glm::vec3 localCameraPos = camera.position - glm::vec3(world.base_coord());
         glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
@@ -180,6 +181,7 @@ int main() {
         glUniformMatrix4fv(inverseVPLocation, 1, GL_FALSE, (const GLfloat*)&inverseVP); 
         glUniform3fv(cameraPosLocation, 1, (const GLfloat*)&localCameraPos); 
         glUniform2fv(screenSizeLocation, 1, (const GLfloat*)&screenSize); 
+        glUniform3iv(baseCoordLocation, 1, (const GLint*)&baseCoord); 
 
         // Set render distance
         glUniform1ui(gridDimLocation, BRICK2WORLD);

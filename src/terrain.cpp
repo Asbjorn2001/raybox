@@ -131,21 +131,21 @@ TerrainMap::TerrainMap(const TerrainData& data) {
     assert(data.width == TERRAIN_MAP_SIZE + 1 && data.height == TERRAIN_MAP_SIZE + 1);
     for (int x = 0; x < TERRAIN_MAP_SIZE; ++x) {
         for (int z = 0; z < TERRAIN_MAP_SIZE; ++z) {
-            auto baseCoord = glm::ivec2{x, z} * SAMPLE_RESOLUTION;
+            auto baseCoord = glm::ivec2{x, z} * VOXEL2SAMPLE;
             
             auto bottomLeft = data.at(x, z);
             auto bottomRight = data.at(x + 1, z);
             auto topLeft = data.at(x, z + 1);
             auto topRight = data.at(x + 1, z + 1);
 
-            for (int xInner = 0; xInner < SAMPLE_RESOLUTION; ++xInner) {
-                for (int zInner = 0; zInner < SAMPLE_RESOLUTION; ++zInner) {
+            for (int xInner = 0; xInner < VOXEL2SAMPLE; ++xInner) {
+                for (int zInner = 0; zInner < VOXEL2SAMPLE; ++zInner) {
                     auto voxelCoord = baseCoord + glm::ivec2{xInner, zInner};
 
                     // Lerp between samples
-                    float tRight = fade(float(xInner) / float(SAMPLE_RESOLUTION));
+                    float tRight = fade(float(xInner) / float(VOXEL2SAMPLE));
                     float tLeft = 1.0 - tRight;
-                    float tTop = fade(float(zInner) / float(SAMPLE_RESOLUTION));
+                    float tTop = fade(float(zInner) / float(VOXEL2SAMPLE));
                     float tBottom = 1.0 - tTop;
 
                     auto sample = 
@@ -153,6 +153,9 @@ TerrainMap::TerrainMap(const TerrainData& data) {
                         bottomRight * (tBottom * tRight) +
                         topLeft * (tTop * tLeft) +
                         topRight * (tTop * tRight);
+
+                    // Scale elevation based on sample and voxel resolution
+                    sample.elevation /= VOXEL2METER;
 
                     terrain[voxelCoord] = sample;
                 }
@@ -184,37 +187,34 @@ std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const glm::ivec
         evict();
     }
 
+    workers.enqueue([this, mapCoord, promise]() {
+        // Load and set promise
+        promise->set_value(std::make_shared<TerrainMap>(load(mapCoord)));
+
+        // Set guard and evict if cache is full
+        std::lock_guard lock(cacheMutex);
+        evict();
+    });
+
+    return future;
+}
+
+TerrainMap Terrain::load(const glm::ivec2& mapCoord) {
     glm::ivec2 base = mapCoord * TERRAIN_MAP_SIZE; 
     auto response = terrainCli.Get("/terrain", httplib::Params{
-        { "i1", std::to_string(base.x) },
-        { "j1", std::to_string(base.y) },
-        { "i2", std::to_string(base.x + TERRAIN_MAP_SIZE + 1) },
-        { "j2", std::to_string(base.y + TERRAIN_MAP_SIZE + 1) },
-        { "scale", "1" },
-    });
+            { "i1", std::to_string(base.x) },
+            { "j1", std::to_string(base.y) },
+            { "i2", std::to_string(base.x + TERRAIN_MAP_SIZE + 1) },
+            { "j2", std::to_string(base.y + TERRAIN_MAP_SIZE + 1) },
+            { "scale", "1" },
+            });
     if (!response || response->status != 200) {
         throw std::runtime_error("Failed to fetch terrain from terrain server");
     }
 
     TerrainData data = parse_terrain_response(*response);
 
-    TerrainMap terrain{data};
-
-    // TODO: Delete prints after development
-    std::cout << "Terrain dimensions: "
-        << data.width << "x" << data.height << '\n';
-
-    const auto& sample = data.at(0, 0);
-
-    std::cout << "Elevation: "
-        << sample.elevation << "m\n";
-
-    std::cout << "Temperature: "
-        << sample.climate.temperature << " C\n";
-
-    promise->set_value(std::make_shared<TerrainMap>(std::move(terrain)));
-
-    return future;
+    return TerrainMap{data};
 }
 
 void Terrain::evict() {
@@ -256,6 +256,14 @@ float Terrain::Region::heighest_elevation() {
         [](const auto& a, const auto& b) { return a.elevation < b.elevation; }
     );
     return it->elevation;
+}
+
+bool Terrain::terrain_loading_at(const glm::ivec2& mapCoord) {
+    if (auto it = terrainMaps.find(mapCoord); it != terrainMaps.end() &&
+        it->second.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return true;
+    }
+    return false;
 }
 
 TerrainSample Terrain::terrain_at(const glm::ivec2& worldCoord) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tasks.h"
 #include <common.h>
 #include <grid.h>
 #include <httplib.h>
@@ -11,16 +12,35 @@
 constexpr int TERRAIN_MAP_SIZE = 16; 
 
 // Number of voxels between each terrain sample
-constexpr int SAMPLE_RESOLUTION = 16; 
+constexpr int VOXEL2SAMPLE = 8;
+
+// Length in meters between samples from the terrain server.
+constexpr int SAMPLE_RESOLUTION = 30; 
+
+// Size of a voxel in meters
+constexpr float VOXEL2METER = float(SAMPLE_RESOLUTION) / float(VOXEL2SAMPLE);
 
 // Lenght of a terrain map in voxels
-constexpr int VOXEL2TERRAIN = TERRAIN_MAP_SIZE * SAMPLE_RESOLUTION; 
+constexpr int VOXEL2TERRAIN = TERRAIN_MAP_SIZE * VOXEL2SAMPLE; 
 
 // Length of a terrain map in regular chunks
 constexpr int CHUNK2TERRAIN = VOXEL2TERRAIN / VOXEL2CHUNK; 
 
 // Maximum number of terrain maps allowed in cache
-constexpr int MAX_TERRAIN_MAPS = (4 * CHUNK2WORLD * CHUNK2WORLD) / (CHUNK2TERRAIN * CHUNK2TERRAIN);
+constexpr int MAX_TERRAIN_MAPS = (2 * CHUNK2WORLD * CHUNK2WORLD) / (CHUNK2TERRAIN * CHUNK2TERRAIN);
+
+enum class Temperature {
+    TROPICAL,
+    TEMPERATE,
+    TAIGA,
+};
+
+enum class Biome {
+    OCEAN,
+    MEADOW,
+    FOREST, 
+    DESSERT,
+};
 
 struct ClimateData {
     float temperature;
@@ -104,19 +124,27 @@ class Terrain {
     std::unordered_map<glm::ivec2, CacheEntry, IVec2Hash> terrainMaps;
     std::list<glm::ivec2> lru;
 
+    // Terrain workers
+    WorkerPool workers{5};
+
     httplib::Client terrainCli;
 
     PerlinNoise perlin;
 
     std::mutex cacheMutex;
 
-    std::shared_future<std::shared_ptr<TerrainMap>> get_map(const glm::ivec2& terrainCoord);
+    std::shared_future<std::shared_ptr<TerrainMap>> get_map(const glm::ivec2& mapCoord);
 
+    TerrainMap load(const glm::ivec2& mapCoord);
     void evict();
 
     public:
     Terrain();
 
+    // Returns true if terrain is currently loading at this map coord
+    bool terrain_loading_at(const glm::ivec2& mapCoord);
     TerrainSample terrain_at(const glm::ivec2& worldCoord);
     Region terrain_at(const glm::ivec2& from, const glm::ivec2& to);
+
+    void biome(const TerrainSample& sample);
 };

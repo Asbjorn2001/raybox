@@ -35,7 +35,6 @@ Voxel World::remove(const glm::ivec3& worldCoord) {
     return brickmap.remove(Brickmap::VoxelGrid::inner(worldCoord));
 }
 
-// TODO: Find a solution to stalling/blocked brickmap request threads due to waiting for
 // terrain server.
 void World::update(const glm::ivec3& worldCenter) {
     // Pointers to brickmaps to delete after brickgrid update
@@ -88,19 +87,19 @@ void World::update(const glm::ivec3& worldCenter) {
     auto gpuRequests = gpuStream.fetch_feedback();
     for (auto localBrickCoord : gpuRequests) {
         auto brickCoord = localBrickCoord + baseBrickCoord;
+        auto chunkCoord = Chunk::BrickGrid::upper(brickCoord);
 
         // Add request to buffer
         auto promise = std::make_shared<std::promise<Brickmap>>();
 
-        brickmapRequests.emplace_back(brickCoord, promise->get_future());
-
-        auto entry = &brickmapRequests.back();
+        // Recent request are prioritized (push to front)
+        brickmapRequests.emplace_front(brickCoord, promise->get_future());
 
         // Start brickmap task
-        workers.enqueue([this, promise, entry] {
+        workers.enqueue([this, promise, brickCoord, chunkCoord] {
             // Waits on chunk if needed, then process it and set the value
-            const auto chunk = chunks.get(Chunk::BrickGrid::upper(entry->brickCoord)).get();
-            const auto& brickmap = chunk->brickGrid[Chunk::BrickGrid::inner(entry->brickCoord)];
+            const auto chunk = chunks.get(chunkCoord).get();
+            const auto& brickmap = chunk->brickGrid[Chunk::BrickGrid::inner(brickCoord)];
 
             // Process brickmap and set promise
             promise->set_value(preprocess(brickmap));
@@ -129,8 +128,8 @@ void World::update(const glm::ivec3& worldCenter) {
         gridMoved = true;
     }
 
-    std::cout << std::format("Processed: {}, Requested: {}, Remaining: {}\n", 
-            processed, gpuRequests.size(), brickmapRequests.size());
+    // std::cout << std::format("Processed: {}, Requested: {}, Remaining: {}\n", 
+    //         processed, gpuRequests.size(), brickmapRequests.size());
 
     // 4. Update GPU data
     // Rebuild request flags if grid moved, to avoid duplicate requests

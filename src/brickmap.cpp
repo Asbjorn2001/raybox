@@ -85,7 +85,7 @@ Brickmap preprocess(const Brickmap& brickmap) {
     }
     auto maxIt = std::max_element(std::begin(counter), std::end(counter));
     auto maxIdx = std::distance(std::begin(counter), maxIt);
-    newBrickmap.lodColor = material_of(maxIdx).color;
+    newBrickmap.lodColor = maxIdx; // TODO: Replace name "lodColor" with "lodVoxel"
 
     return newBrickmap;
 }

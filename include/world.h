@@ -6,7 +6,9 @@
 #include <brickmap.h>
 #include <tasks.h>
 
-
+// TODO: Turn brickgrid into ring buffer to avoid heavy shift operation, use multiple grid levels for different detail levels
+// to support close and long distance rendering. Maybe set allocator should be heap-allocated.
+//
 // World generation procedure:
 // Check player position. Did it move into a new quadrant?
 // If yes, update the chunk grid accordingly

@@ -14,17 +14,19 @@ out vec4 fragment;
 uniform mat4 inverseVP;
 uniform vec3 cameraPos;
 uniform vec2 screenSize;
+uniform ivec3 baseCoord;
 
 // Constants
 uniform uint GRID_DIM;
 
-const uint BRICK_DIM = 8;
-const uint BITSET_SIZE = 512 / 32;
-const uint LOD_DISTANCE = 96; // Meassured in brickmaps
+const uint VOXEL2BRICK = 8;
+const uint BITSET_WORD_COUNT = 512 / 32;
+const uint LOD_DISTANCE = 128 * VOXEL2BRICK;
 const float epsilon = 1e-9;
 
+// TODO: Replace brickmap lodColor with lodVoxel
 struct Brickmap {
-    uint solidMask[BITSET_SIZE];
+    uint solidMask[BITSET_WORD_COUNT];
     uint voxelPointer;
     uint lodColor;
 };
@@ -33,6 +35,7 @@ struct Material {
     uint color;
     float reflectivity;
     float shininess;
+    float textureVariance;
 };
 
 layout(std430, binding = 0) buffer brickmapBuffer {
@@ -60,7 +63,7 @@ layout(std430, binding = 5) buffer materialBuffer {
     Material materials[];
 };
 
-uint coord2index(vec3 coord, uint dim) {
+uint coord2index(uvec3 coord, uint dim) {
     return uint(coord.z + dim * (coord.y + dim * coord.x));
 }
 
@@ -81,7 +84,7 @@ bool isLoaded(uint brickPointer) {
 }
 
 // Count the number of bits up to the given bit position in the given words.
-uint count2pos(uint words[BITSET_SIZE], uint bitPos) {
+uint count2pos(uint words[BITSET_WORD_COUNT], uint bitPos) {
     uint fullWords = bitPos / 32;
     uint remainingBits = bitPos % 32;
 
@@ -105,12 +108,12 @@ uint getVoxel(uint byteIndex) {
     return (voxels[wordIndex] >> bitShift) & 0xFFu;
 }
 
-bool isSolid(Brickmap brickmap, vec3 voxelCoord) {
-    uint bitPos = coord2index(voxelCoord, BRICK_DIM);
+bool isSolid(Brickmap brickmap, uvec3 voxelCoord) {
+    uint bitPos = coord2index(voxelCoord, VOXEL2BRICK);
     return (brickmap.solidMask[bitPos / 32u] & (1u << (bitPos % 32))) != 0;
 }
 
-void requestBrickmap(ivec3 brickCoord) {
+void requestBrickmap(uvec3 brickCoord) {
     uint bitPos = coord2index(brickCoord, GRID_DIM);
 
     uint word = bitPos / 32u;
@@ -129,15 +132,18 @@ void requestBrickmap(ivec3 brickCoord) {
     }
 }
 
-struct RayData {
+struct RayResult {
     bool hit;
     vec3 hitPos;
-    vec3 gridCoord;
-    uint color;
+    uvec3 voxelCoord;
     vec3 normal;
+    uint voxel;
+    float dist;
 };
 
-RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint maxSteps) {
+const RayResult noHit = RayResult(false, vec3(0.0), uvec3(0), vec3(0.0), 0, 512.0 * VOXEL2BRICK);
+
+RayResult traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
     vec3 step = sign(rayDir);
     vec3 voxelCoord = floor(rayOrigin);
     vec3 tDelta = abs(1.0 / rayDir);
@@ -150,11 +156,11 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
         }
     }
 
-    for (int i = 0; i < maxSteps; i++) {
-        if (any(lessThan(voxelCoord, vec3(0.0))) ||
-            any(greaterThanEqual(voxelCoord, vec3(BRICK_DIM)))) break;
+    while (true) {
+        if (any(lessThan(voxelCoord, uvec3(0))) ||
+            any(greaterThanEqual(voxelCoord, uvec3(VOXEL2BRICK)))) break;
 
-        if (isSolid(brickmap, ivec3(voxelCoord))) {
+        if (isSolid(brickmap, uvec3(voxelCoord))) {
             tMax -= tDelta;
             vec3 hitPos = rayOrigin;
             vec3 normal = vec3(0.0);
@@ -169,11 +175,12 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
                 hitPos += rayDir * tMax.z + normal * epsilon;
             }
 
-            uint bitPos = coord2index(voxelCoord, BRICK_DIM);
+            uint bitPos = coord2index(uvec3(voxelCoord), VOXEL2BRICK);
             uint voxelOffset = count2pos(brickmap.solidMask, bitPos);
             uint voxel = getVoxel(brickmap.voxelPointer + voxelOffset);
-            RayData data = {true, hitPos, voxelCoord, materials[voxel].color, normal};
-            return data;
+            float dist = distance(rayOrigin, hitPos);
+
+            return RayResult(true, hitPos, uvec3(voxelCoord), normal, voxel, dist);
         }
 
         // Move to the next voxel in the direction of the smallest distance
@@ -189,11 +196,10 @@ RayData traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap, uint ma
         }
     }
 
-    RayData data = {false, vec3(0.0), vec3(0.0), 0, vec3(0.0)};
-    return data;
+    return noHit;
 }
 
-RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
+RayResult traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
     vec3 step = sign(rayDir);
     vec3 brickCoord = floor(rayOrigin);
     vec3 tDelta = abs(1.0 / rayDir);
@@ -210,7 +216,7 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         if (any(lessThan(brickCoord, vec3(0.0))) ||
             any(greaterThanEqual(brickCoord, vec3(GRID_DIM)))) break;
 
-        uint brickPointer = brickGrid[coord2index(brickCoord, GRID_DIM)];
+        uint brickPointer = brickGrid[coord2index(uvec3(brickCoord), GRID_DIM)];
         bool loaded = isLoaded(brickPointer);
 
         if (hasGeometry(brickPointer)) {
@@ -228,35 +234,36 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 hitPos += rayDir * tEntry.z;
             }
 
+            // Distance meassured in voxels
+            float dist = distance(rayOrigin, hitPos) * VOXEL2BRICK;
+
             // Unloaded with geometry is treated as a hit on the brickmap
             if (!loaded) {
-                requestBrickmap(ivec3(brickCoord));
-                hitPos = hitPos * BRICK_DIM + normal * epsilon;
-                return RayData(true, hitPos, brickCoord, brickPointer, normal);  // Brickpointer stores the LOD color
+                requestBrickmap(uvec3(brickCoord));
+                hitPos = hitPos * VOXEL2BRICK + normal * epsilon;
+                uvec3 voxelCoord = uvec3(brickCoord * VOXEL2BRICK);
+                return RayResult(true, hitPos, voxelCoord, normal, brickPointer, dist);  // Brickpointer stores the LOD color
             }
 
             // Get the brickmap at the loaded pointer
             Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
 
-            // Check if hit is out of LOD distance
-            if (distance(rayOrigin, hitPos) > LOD_DISTANCE) {
-                hitPos = hitPos * BRICK_DIM + normal * epsilon;
-                return RayData(true, hitPos, brickCoord, brickmap.lodColor, normal);
-            }
+            vec3 voxelOrigin = i == 0 ? (rayOrigin - brickCoord) * VOXEL2BRICK
+                : (hitPos - brickCoord) * VOXEL2BRICK;
 
-            vec3 voxelOrigin = i == 0 ? (rayOrigin - brickCoord) * BRICK_DIM
-                : (hitPos - brickCoord) * BRICK_DIM;
+            voxelOrigin = clamp(voxelOrigin, vec3(0.0), vec3(VOXEL2BRICK - 1e-6));
 
-            voxelOrigin = clamp(voxelOrigin, vec3(0.0), vec3(BRICK_DIM - 1e-6));
-
-            RayData data = traverseBrickmap(voxelOrigin, rayDir, brickmap, 64);
-            if (data.hit) {
-                data.hitPos += i == 0 ? vec3(0.0) : hitPos * BRICK_DIM;
-                return data;
+            RayResult result = traverseBrickmap(voxelOrigin, rayDir, brickmap);
+            if (result.hit) {
+                result.hitPos += i == 0 ? vec3(0.0) : hitPos * VOXEL2BRICK;
+                result.voxelCoord += uvec3(brickCoord * VOXEL2BRICK);
+                result.dist += dist;
+                result.voxel = result.dist > LOD_DISTANCE ? brickmap.lodColor : result.voxel; // Adjust for LOD
+                return result;
             }
         } else if (!loaded) { // Load unloaded brickmaps
             requestBrickmap(ivec3(brickCoord));
-            return RayData(false, vec3(0.0), vec3(0.0), 0, vec3(0.0));
+            return noHit;
         }
 
         // Move to the next brickmap in the direction of the smallest distance
@@ -272,12 +279,12 @@ RayData traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         }
     }
 
-    return RayData(false, vec3(0.0), vec3(0.0), 0, vec3(0.0));
+    return noHit;
 }
 
 vec3 applyFog(vec3 rgb, float distance, vec3 rayDir, vec3 sunDir) {
-    // 1. Calculate exponential fog factor (adjust 0.02 for fog density)
-    float fogAmount = 1.0 - exp(-distance * 0.01);
+    // 1. Calculate exponential fog factor (adjust for fog density)
+    float fogAmount = 1.0 - exp(-distance * 0.002);
 
     // 2. Define the sky/miss color (with optional sun glow)
     float sunAmount = max(dot(rayDir, sunDir), 0.0);
@@ -291,9 +298,21 @@ vec3 applyFog(vec3 rgb, float distance, vec3 rayDir, vec3 sunDir) {
     return mix(rgb, fogColor, fogAmount);
 }
 
+float hash3(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+float hash3i(ivec3 p) {
+    uvec3 q = uvec3(p) * uvec3(1597334677U, 3812015801U, 2798796415U);
+    uint n = (q.x ^ q.y ^ q.z) * 1597334677U;
+    return float(n) * (1.0 / float(0xffffffffU));
+}
+
 void main() {
     // Convert camera position to the brick coordinate system.
-    vec3 rayOrigin = cameraPos / BRICK_DIM;
+    vec3 rayOrigin = cameraPos / VOXEL2BRICK;
 
     // Convert screen-space to Normalized Device Coordinates (NDC)
     vec2 ndc = (gl_FragCoord.xy / screenSize) * 2.0 - 1.0; // Map to range [-1, 1]
@@ -311,21 +330,31 @@ void main() {
     rayDir.z = rayDir.z == 0.0 ? epsilon : rayDir.z;
 
     vec3 sunDir = normalize(vec3(0.2, 0.8, 0.3));
-
+    float dist = GRID_DIM * VOXEL2BRICK; // Max distance in voxels
     vec3 color = vec3(0.0);
 
-    float d = GRID_DIM; // Set to max distance
-
-    RayData cameraRay = traverseBrickGrid(rayOrigin, rayDir, 512);
+    RayResult cameraRay = traverseBrickGrid(rayOrigin, rayDir, 512);
     if (cameraRay.hit) {
-        vec3 voxelColor = unpackColor(cameraRay.color);
+        Material material = materials[cameraRay.voxel];
+
+        // Set the ray hit the distance
+        dist = cameraRay.dist;
+
+        // Unpack color
+        color = unpackColor(material.color);
+
+        // Add material texture variance
+        float variation = hash3i(baseCoord + ivec3(cameraRay.voxelCoord));
+        color *= (1.0 - material.textureVariance) + (material.textureVariance * variation);
+
         float diffuse = max(0.0, dot(sunDir, cameraRay.normal));
         float ambient = 0.2;
-        d = distance(cameraPos, cameraRay.hitPos) / BRICK_DIM;
-        color = (ambient + diffuse) * voxelColor;
+
+        // Combine ambient and diffuse
+        color = (ambient + diffuse) * color;
     }
 
-    color = applyFog(color, d, rayDir, sunDir);
+    color = applyFog(color, dist, rayDir, sunDir);
 
     fragment = vec4(color, 1.0);
 }

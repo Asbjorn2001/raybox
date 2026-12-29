@@ -34,16 +34,6 @@ struct Chunk {
     bool has_geometry();
 };
 
-class ChunkGenerator {
-    private:
-    Terrain terrain;
-
-    public:
-    ChunkGenerator();
-
-    Chunk generate(const glm::ivec3& chunkCoord);
-};
-
 class ChunkPool {
     struct CacheEntry {
         std::shared_future<std::shared_ptr<Chunk>> future;
@@ -55,11 +45,14 @@ class ChunkPool {
     std::unordered_map<glm::ivec3, CacheEntry, IVec3Hash> chunks;
     std::list<glm::ivec3> lru;
 
-    ChunkGenerator generator;
+    // Terrain map for procedural generation
+    Terrain terrain;
 
     // Chunk generating workers
-    WorkerPool workers{4};
+    WorkerPool workers{8};
 
+    // Generate a chunk
+    Chunk generate(const glm::ivec3& chunkCoord);
     Chunk load(const glm::ivec3& chunkCoord);
     void evict();
 
@@ -67,6 +60,9 @@ class ChunkPool {
 
     public:
     ChunkPool();
+
+    // Returns true if terrain at this chunk coord is currently loading
+    bool terrain_loading_at(const glm::ivec2& chunkCoord);
 
     /// get a future to the chunk at this chunk coordinate
     std::shared_future<std::shared_ptr<Chunk>> get(const glm::ivec3& chunkCoord);
