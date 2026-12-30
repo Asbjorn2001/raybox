@@ -1,7 +1,7 @@
 #include <brickmap.h>
 
-Voxel Brickmap::get(const glm::ivec3& localCoord) const {
-    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
+Voxel Brickmap::get(const VoxelCoord3D& localCoord) const {
+    assert(VoxelGrid::in_bounds(localCoord));
 
     int position = VoxelGrid::coord2index(localCoord);
 
@@ -11,8 +11,8 @@ Voxel Brickmap::get(const glm::ivec3& localCoord) const {
     return voxels[solidMask.count2pos(position)];
 }
 
-void Brickmap::set(const glm::ivec3& localCoord, Voxel voxel) {
-    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
+void Brickmap::set(const VoxelCoord3D& localCoord, Voxel voxel) {
+    assert(VoxelGrid::in_bounds(localCoord));
 
     int position = VoxelGrid::coord2index(localCoord);
 
@@ -21,8 +21,8 @@ void Brickmap::set(const glm::ivec3& localCoord, Voxel voxel) {
     solidMask.set(position);
 }
 
-Voxel Brickmap::remove(const glm::ivec3& localCoord) {
-    assert(in_bounds(localCoord, glm::ivec3{0}, glm::ivec3{VOXEL2BRICK - 1}));
+Voxel Brickmap::remove(const VoxelCoord3D& localCoord) {
+    assert(VoxelGrid::in_bounds(localCoord));
 
     int position = VoxelGrid::coord2index(localCoord);
 
@@ -45,7 +45,7 @@ Brickmap preprocess(const Brickmap& brickmap) {
     if (brickmap.solidMask.count() < 7) // 6 or less voxels cant have occlusions
         return brickmap;
 
-    constexpr glm::ivec3 faces[6] = {
+    constexpr VoxelCoord3D faces[6] = {
         { 1, 0, 0 },
         { -1, 0, 0 },
         { 0, 1, 0 },
@@ -59,7 +59,7 @@ Brickmap preprocess(const Brickmap& brickmap) {
     for (int x = 1; x < VOXEL2BRICK - 1; x++) {
         for (int y = 1; y < VOXEL2BRICK - 1; y++) {
             for (int z = 1; z < VOXEL2BRICK - 1; z++) {
-                auto coord = glm::ivec3(x, y, z);
+                auto coord = VoxelCoord3D(x, y, z);
                 int bitPos = Brickmap::VoxelGrid::coord2index(coord);
                 if (!brickmap.solidMask.test(bitPos)) continue;
 

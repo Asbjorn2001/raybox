@@ -4,14 +4,12 @@
 #include <voxel.h>
 #include <grid.h>
 
-struct RawBrickmap;
-
 struct Brickmap {
-    using VoxelGrid = Grid3D<Voxel, VOXEL2BRICK>;
+    using VoxelGrid = VoxelGrid3D<Voxel, VOXEL2BRICK>;
 
-    const static size_t VOLUME = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
+    static constexpr size_t volume = VoxelGrid::volume;
 
-    using Bitset = Bitset<VOLUME>;
+    using Bitset = utils::Bitset<volume>;
 
     Bitset solidMask;
     std::vector<Voxel> voxels;
@@ -19,72 +17,22 @@ struct Brickmap {
 
     Brickmap() = default;
 
-    template<size_t N>
-    Brickmap(BoxSlice<Voxel, N> voxels) {
-        for (const auto& [coord, voxel] : enumerate3d(voxels)) {
+    template<typename G>
+        requires std::same_as<typename G::value_type, Voxel> &&
+                 std::same_as<typename G::Coord, VoxelCoord3D>
+    Brickmap(const BoxSlice<G>& voxels) {
+        for (const auto& [local, voxel] : enumerate3d(voxels)) {
             if (voxel) {
-                set(coord, voxel);
+                set(local, voxel);
             }
         }
     }
     
-    Voxel get(const glm::ivec3& localCoord) const;
-    void set(const glm::ivec3& localCoord, Voxel voxel);
-    Voxel remove(const glm::ivec3& localCoord);
+    Voxel get(const VoxelCoord3D& localCoord) const;
+    void set(const VoxelCoord3D& localCoord, Voxel voxel);
+    Voxel remove(const VoxelCoord3D& localCoord);
     bool has_geometry() const;
 };
 
 Brickmap preprocess(const Brickmap& brickmap);
-
-struct BrickPointer {
-    uint32_t bits = 0; // Defaults to unloaded with no geometry
-
-    // Makes a brickpointer with no geometry, but with the loaded bit set
-    static BrickPointer empty() {
-        return BrickPointer(0x2);
-    }
-
-    // Makes an unloaded brickpointer with an LOD color and geometry bit set
-    static BrickPointer unloaded(uint32_t lod_color) {
-        return BrickPointer((lod_color << 8) | 0x1); 
-    }
-
-    // Makes an loaded brickpointer with a pointer to a brickmap and geometry bit set
-    static BrickPointer loaded(uint32_t pointer) {
-        return BrickPointer((pointer << 8) | 0x3);
-    }
-
-    uint32_t pointer() const {
-        return bits >> 8;
-    }
-
-    uint32_t lod_color() const {
-        return bits >> 8;
-    }
-
-    uint8_t flags() const {
-        return uint8_t(bits & 0xFF);
-    }
-
-    bool has_geometry() const {
-        return bits & 0x1;
-    }
-
-    bool is_loaded() const {
-        return bits & 0x2;
-    }
-
-    friend std::ostream& operator<<(std::ostream& os, BrickPointer brickPointer) {
-        bool hasGeometry = brickPointer.has_geometry();
-        bool isLoaded = brickPointer.is_loaded();
-        if (isLoaded && hasGeometry) {
-            return os << "L"; // Loaded and geometry
-        } else if (hasGeometry) {
-            return os << "U"; // Unloaded with geometry
-        } else {
-            return os << "E"; // Empty
-        }
-    }
-};
-
 

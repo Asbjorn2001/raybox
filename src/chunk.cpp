@@ -1,24 +1,18 @@
 #include <chunk.h>
 
-Voxel Chunk::get(const glm::ivec3& localCoord) const {
-    auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
-    auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
-    auto brickmap = brickGrid[brickCoord];
-    return brickmap.get(voxelCoord);
+Voxel Chunk::get(const VoxelCoord3D& localCoord) const {
+    auto brickmap = brickGrid[localCoord.parent<BrickCoord3D>()];
+    return brickmap.get(localCoord.offset_in<BrickCoord3D>());
 }
 
-void Chunk::set(const glm::ivec3& localCoord, Voxel voxel) {
-    auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
-    auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
-    auto brickmap = brickGrid[brickCoord];
-    brickmap.set(voxelCoord, voxel);
+void Chunk::set(const VoxelCoord3D& localCoord, Voxel voxel) {
+    auto brickmap = brickGrid[localCoord.parent<BrickCoord3D>()];
+    brickmap.set(localCoord.offset_in<BrickCoord3D>(), voxel);
 }
 
-Voxel Chunk::remove(const glm::ivec3& localCoord) {
-    auto brickCoord = Brickmap::VoxelGrid::upper(localCoord);
-    auto voxelCoord = Brickmap::VoxelGrid::inner(localCoord);
-    auto brickmap = brickGrid[brickCoord];
-    return brickmap.remove(voxelCoord);
+Voxel Chunk::remove(const VoxelCoord3D& localCoord) {
+    auto brickmap = brickGrid[localCoord.parent<BrickCoord3D>()];
+    return brickmap.remove(localCoord.offset_in<BrickCoord3D>());
 }
 
 bool Chunk::has_geometry() {
@@ -29,20 +23,20 @@ bool Chunk::has_geometry() {
     return false;
 }
 
-Chunk ChunkPool::generate(const glm::ivec3& chunkCoord) {
-    auto voxelCoord = Chunk::VoxelGrid::lower(chunkCoord);
-    auto base = glm::ivec2{voxelCoord.x, voxelCoord.z};
-    auto region = terrain.terrain_at(base, base + glm::ivec2{VOXEL2CHUNK});
+Chunk ChunkPool::generate(const ChunkCoord3D& worldCoord) {
+    VoxelCoord3D world = worldCoord.as<VoxelCoord3D>();
+    auto base = VoxelCoord2D{world.x(), world.z()};
+    auto region = terrain.terrain_at(base, base + VOXEL2CHUNK);
 
     // Early exit for empty chunks
-    if (int(std::round(region.heighest_elevation())) < voxelCoord.y && voxelCoord.y > 0)
-        return Chunk(chunkCoord);
+    if (int(std::round(region.heighest_elevation())) < world.y() && world.y() > 0)
+        return Chunk();
 
     Chunk::VoxelGrid voxels;
-    for (const auto [coord, sample] : enumerate2d(region.slice)) {
-        int x = coord.x; int z = coord.y;
+    for (const auto [local, sample] : enumerate2d(region.slice)) {
+        int x = local.x(); int z = local.y();
         for (int y = 0; y < VOXEL2CHUNK; ++y) {
-            int height = voxelCoord.y + y;
+            int height = world.y() + y;
             int terrainHeight = int(std::round(sample.elevation));
             int depth = terrainHeight - height;
             if (depth < 0) {
@@ -57,7 +51,7 @@ Chunk ChunkPool::generate(const glm::ivec3& chunkCoord) {
         }
     }
     
-    return Chunk(chunkCoord, voxels);
+    return Chunk(voxels);
 }
 
 ChunkPool::ChunkPool() {}
@@ -94,7 +88,7 @@ void ChunkPool::evict() {
     }
 }
 
-std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chunkCoord) { 
+std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const ChunkCoord3D& worldCoord) { 
     std::shared_ptr<std::promise<std::shared_ptr<Chunk>>> promise;
     std::shared_future<std::shared_ptr<Chunk>> future;
 
@@ -102,7 +96,7 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chun
         std::lock_guard lock(cacheMutex);
 
         // Check if future already exists and return it
-        if (auto it = chunks.find(chunkCoord); it != chunks.end()) {
+        if (auto it = chunks.find(worldCoord); it != chunks.end()) {
             lru.splice(lru.begin(), lru, it->second.lruIt);
             return it->second.future;
         }
@@ -112,16 +106,16 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chun
         future = promise->get_future().share();
 
         // Insert in cache
-        lru.push_front(chunkCoord);
-        chunks.emplace(chunkCoord, CacheEntry{future, lru.begin()});
+        lru.push_front(worldCoord);
+        chunks.emplace(worldCoord, CacheEntry{future, lru.begin()});
 
         // Evict if cache is full
         evict();
     }
 
     // Enqueue chunk promise
-    workers.enqueue([this, promise, chunkCoord] {
-        promise->set_value(std::make_shared<Chunk>(load(chunkCoord)));
+    workers.enqueue([this, promise, worldCoord] {
+        promise->set_value(std::make_shared<Chunk>(load(worldCoord)));
 
         // Lock cache and evict if cache is full
         std::lock_guard lock(cacheMutex);
@@ -132,12 +126,12 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const glm::ivec3& chun
     return future;
 }
 
-bool ChunkPool::terrain_loading_at(const glm::ivec2& chunkCoord) {
-    auto mapCoord = upper_coord<CHUNK2TERRAIN>(chunkCoord);
+bool ChunkPool::terrain_loading_at(const ChunkCoord2D& worldCoord) {
+    auto mapCoord = worldCoord.parent<TerrainMapCoord2D>();
     return terrain.terrain_loading_at(mapCoord);
 }
 
-Chunk ChunkPool::load(const glm::ivec3& chunkCoord) {
+Chunk ChunkPool::load(const ChunkCoord3D& chunkCoord) {
     // TODO: Load from disk when available, indlude LOD color
     return generate(chunkCoord);
 }

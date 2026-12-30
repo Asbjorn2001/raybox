@@ -15,44 +15,43 @@
 // Update and upload brickGrid indices according to new world center position, potentially loading in new chunks.
 // Generate and upload brickmaps according to GPU requests.
 class World {
-    using ChunkGrid = Grid3D<Chunk, CHUNK2WORLD>;
-    using BrickGrid = Grid3D<BrickPointer, BRICK2WORLD>;
+    using ChunkGrid = ChunkGrid3D<Pointer, CHUNK2WORLD>;
 
-    struct BrickmapEntry {
-        glm::ivec3 brickCoord;
-        std::future<Brickmap> future;
+    struct RequestEntry {
+        ChunkCoord3D chunkCoord;
+        std::future<Chunk> future;
 
-        BrickmapEntry(glm::ivec3 coord, std::future<Brickmap> fut) : 
-            brickCoord(coord), future(std::move(fut)) {}
+        RequestEntry(ChunkCoord3D coord, std::future<Chunk> fut) : 
+            chunkCoord(coord), future(std::move(fut)) {}
     };
 
     private:
     // The world coord that defines the bottom, left, near point in the chunkgrid
-    glm::ivec3 baseChunkCoord; 
-    glm::ivec3 baseBrickCoord;
-    glm::ivec3 baseVoxelCoord;
+    ChunkCoord3D baseChunkCoord; 
+    BrickCoord3D baseBrickCoord;
+    VoxelCoord3D baseVoxelCoord;
 
     GPUStream gpuStream;
     ChunkPool chunks;
 
     // Grid of pointers
-    BrickGrid brickGrid;
+    ChunkGrid chunkGrid;
 
     // Brickmap workers
     WorkerPool workers{4};
 
-    std::list<BrickmapEntry> brickmapRequests;
+    std::list<RequestEntry> chunkRequests;
 
     public:
-    World(const glm::ivec3& worldCenter);
+    World(const VoxelCoord3D& worldCenter);
 
     /// Updates the grid center by updating the local zero coord
-    void update(const glm::ivec3& worldCenter);
+    void update(const VoxelCoord3D& worldCenter);
 
     /// Returns the world base voxel coord
-    glm::ivec3 base_coord() const;
+    VoxelCoord3D base_coord() const;
 
-    Voxel get(const glm::ivec3& worldCoord);
-    void set(const glm::ivec3& worldCoord, Voxel voxel);
-    Voxel remove(const glm::ivec3& worldCoord);
+    Voxel get(const VoxelCoord3D& worldCoord);
+    void set(const VoxelCoord3D& worldCoord, Voxel voxel);
+    Voxel remove(const VoxelCoord3D& worldCoord);
 };

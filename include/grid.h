@@ -5,35 +5,39 @@
 #include <tuple>
 #include <utility>
 #include <iomanip>
+#include <coord.h>
 
-template<typename T, size_t N>
+template<typename G>
 class BoxSlice;
 
-template<typename T, size_t N>
+template<typename G>
 class PlaneSlice;
 
 template<typename G>
 class FlatSlice;
 
 /// 3D Grid
-template<typename T, size_t N>
+template<typename T, size_t N, size_t Units>
 class Grid3D {
+    public:
     using value_type = T;
+    using Coord = Coord3D<Units>;
+    using Slice = BoxSlice<Grid3D<T, N, Units>>;
 
     private:
     std::unique_ptr<T[]> grid;
 
     public:
-    static const int LENGTH = N; // Length of an axis
-    static const int AREA = N * N; // Area of a side
-    static const int VOLUME = N * N * N; // Total volume of the grid
-    static const int SIZE = VOLUME * sizeof(T); // Size of grid in bytes
+    constexpr static int length = N; // Length of an axis
+    constexpr static int area = N * N; // Area of a side
+    constexpr static int volume = N * N * N; // Total volume of the grid
+    constexpr static int size = volume * sizeof(T); // Size of grid in bytes
 
-    Grid3D() : grid(std::make_unique<T[]>(VOLUME)) {}
+    Grid3D() : grid(std::make_unique<T[]>(volume)) {}
 
     // Deep copy constructor
-    Grid3D(const Grid3D& other) : grid(std::make_unique<T[]>(VOLUME)) {
-        std::copy_n(other.grid.get(), VOLUME, grid.get());
+    Grid3D(const Grid3D& other) : grid(std::make_unique<T[]>(volume)) {
+        std::copy_n(other.grid.get(), volume, grid.get());
     }
 
     // Deep copy assignment
@@ -41,7 +45,7 @@ class Grid3D {
         if (this == &other)
             return *this;
 
-        std::copy_n(other.grid.get(), VOLUME, grid.get());
+        std::copy_n(other.grid.get(), volume, grid.get());
 
         return *this;
     }
@@ -50,61 +54,67 @@ class Grid3D {
         return grid.get();
     }
 
-    static constexpr glm::ivec3 index2coord(size_t index) {
-        return index2coord3d<N>(index);
+    static constexpr bool in_bounds(const Coord& coord) {
+        return utils::in_bounds(coord.ivec3(), glm::ivec3{0}, glm::ivec3{N - 1});
     }
 
-    static constexpr size_t coord2index(glm::ivec3 coord) {
-        return coord2index3d<N>(coord);
+    static constexpr bool in_bounds(size_t index) {
+        return index >= 0 && index < volume;
     }
 
-    /// Converts from a world coordinate to the inner coordinate of this grid type.
-    /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
-    static constexpr glm::ivec3 inner(const glm::ivec3& coord) {
-        return inner_coord<N>(coord);
+    static constexpr Coord index2coord(size_t index) {
+        return Coord{glm::ivec3{
+            index / (N * N),
+            (index / N) % N,
+            index % N,
+        }};
     }
 
-    /// Convert a lower level coordinate to a higher level,
-    /// essentially expanding the coordinates system.
-    static constexpr glm::ivec3 upper(const glm::ivec3& coord) {
-        return upper_coord<N>(coord);
-    }
-
-    /// Convert a higher level coordinate to the lower level of this grid.
-    static constexpr glm::ivec3 lower(const glm::ivec3& coord) {
-        return lower_coord<N>(coord);
+    static constexpr size_t coord2index(const Coord& coord) {
+        return coord.z() + N * (coord.y() + (N * coord.x()));
     }
 
     // Index using coord
-    constexpr T& operator[](const glm::ivec3& coord) noexcept {
-        assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
+    constexpr T& operator[](const Coord& coord) noexcept {
+        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
         return grid[coord2index(coord)];
     }
 
-    constexpr const T& operator[](const glm::ivec3& coord) const noexcept {
-        assert(in_bounds(coord, glm::ivec3{0}, glm::ivec3{N - 1}) && "Fixed grid coordinate out of bounds");
+    constexpr const T& operator[](const Coord& coord) const noexcept {
+        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
         return grid[coord2index(coord)];
     }
 
     // Index using flat index
-    constexpr T& operator[](const size_t idx) noexcept {
-        assert(idx >= 0 && idx < VOLUME);
-        return grid[idx];
+    constexpr T& operator[](const size_t index) noexcept {
+        assert(in_bounds(index));
+        return grid[index];
     }
 
-    constexpr const T& operator[](const size_t idx) const noexcept {
-        assert(idx >= 0 && idx < VOLUME);
-        return grid[idx];
+    constexpr const T& operator[](const size_t index) const noexcept {
+        assert(in_bounds(index));
+        return grid[index];
     }
 
-    constexpr auto box_slice(glm::ivec3 start = glm::ivec3{0}, glm::ivec3 end = glm::ivec3{N}) {
-        assert((in_bounds(start, glm::ivec3{0}, glm::ivec3{N}) &&
-                in_bounds(end, start, glm::ivec3{N})));
-        return BoxSlice<T, N>(*this, start, end);
+    constexpr auto box_slice(Coord start = Coord{0}, Coord end = Coord{N}) {
+        assert((utils::in_bounds(start.ivec3(), glm::ivec3{0}, glm::ivec3{N}) &&
+                utils::in_bounds(end.ivec3(), start.ivec3(), glm::ivec3{N})));
+        return BoxSlice(*this, start.ivec3(), end.ivec3());
     }
 
-    constexpr auto flat_slice(size_t start = 0, size_t end = VOLUME) {
-        assert(start >= 0 && end <= VOLUME && start <= end);
+    constexpr auto box_slice(Coord start = Coord{0}, Coord end = Coord{N}) const {
+        assert((utils::in_bounds(start.ivec3(), glm::ivec3{0}, glm::ivec3{N}) &&
+                utils::in_bounds(end.ivec3(), start.ivec3(), glm::ivec3{N})));
+        return BoxSlice(*this, start.ivec3(), end.ivec3());
+    }
+
+    constexpr auto flat_slice(size_t start = 0, size_t end = volume) {
+        assert(start >= 0 && end <= volume && start <= end);
+        return FlatSlice(*this, start, end);
+    }
+
+    constexpr auto flat_slice(size_t start = 0, size_t end = volume) const {
+        assert(start >= 0 && end <= volume && start <= end);
         return FlatSlice(*this, start, end);
     }
 
@@ -112,12 +122,12 @@ class Grid3D {
     /// returning all deleted values.
     std::vector<T> shift(const glm::ivec3& d) {
         if (glm::any(glm::greaterThanEqual(glm::abs(d), glm::ivec3(static_cast<int>(N))))) {
-            std::vector<T> deleted(grid.get(), grid.get() + VOLUME);
-            grid = std::make_unique<T[]>(VOLUME); // fresh default grid
+            std::vector<T> deleted(grid.get(), grid.get() + volume);
+            grid = std::make_unique<T[]>(volume); // fresh default grid
             return deleted;
         }
 
-        auto dst = std::make_unique<T[]>(VOLUME);
+        auto dst = std::make_unique<T[]>(volume);
         std::vector<T> deleted;
 
         int x0 = std::max(0, -d.x), x1 = std::min(N, N - d.x);
@@ -159,9 +169,20 @@ class Grid3D {
     }
 };
 
+// Predefine common units
 template<typename T, size_t N>
-requires Streamable<T>
-void print(const Grid3D<T, N>& grid) {
+using VoxelGrid3D = Grid3D<T, N, 1>;
+
+template<typename T, size_t N>
+using BrickGrid3D = Grid3D<T, N, VOXEL2BRICK>;
+
+template<typename T, size_t N>
+using ChunkGrid3D = Grid3D<T, N, VOXEL2CHUNK>;
+
+
+template<typename T, size_t N, size_t Unit>
+requires utils::Streamable<T>
+void print(const Grid3D<T, N, Unit>& grid) {
     const int indexWidth = std::to_string(N - 1).size();
     constexpr int cellWidth = 3;
 
@@ -186,9 +207,15 @@ void print(const Grid3D<T, N>& grid) {
     }
 }
 
-template<typename T, size_t N>
+template<typename G>
 class BoxSlice {
-    using G = Grid3D<T, N>;
+    public:
+    using Coord = typename G::Coord;
+
+    using Ref   = std::remove_reference_t<decltype(std::declval<G&>()[std::declval<Coord>()])>;
+    using Ptr   = std::remove_reference_t<Ref>*;
+    using T     = std::remove_cv_t<std::remove_reference_t<Ref>>;
+
     using value_type = T;
 
     private:
@@ -198,17 +225,17 @@ class BoxSlice {
 
     public:
     BoxSlice(G& grid, glm::ivec3 start, glm::ivec3 end) 
-        : grid(grid), s(start), e(end) {}
+        : grid(grid), s(std::move(start)), e(std::move(end)) {}
 
     struct Iterator {
         using iterator_category = std::forward_iterator_tag;
         using difference_type   = void;
         using value_type        = T;
-        using reference         = T&;  // or also value_type&
-        using pointer           = T*;  
+        using reference         = Ref;  
+        using pointer           = Ptr;  
 
         Iterator(G& grid, glm::ivec3 start, glm::ivec3 end, glm::ivec3 coord) :
-            grid(&grid), start(start), end(end), c(coord) {}
+            grid(&grid), start(std::move(start)), end(std::move(end)), c(std::move(coord)) {}
 
         reference operator*() const { return (*grid)[c]; }
         pointer operator->() { return &(*grid)[c]; }
@@ -233,7 +260,7 @@ class BoxSlice {
         friend bool operator== (const Iterator& a, const Iterator& b) { return a.c == b.c; };
         friend bool operator!= (const Iterator& a, const Iterator& b) { return a.c != b.c; };
 
-        glm::ivec3 coord() const { return c - start; }
+        Coord coord() const { return Coord(c - start); }
 
         private:
         G* grid = nullptr;
@@ -246,13 +273,16 @@ class BoxSlice {
     Iterator end() { return Iterator{ grid, s, e, { e.x, s.y, s.z } }; }
 };
 
-template<typename T, size_t N>
+template<typename G>
 class BoxEnumerator {
-    using G = BoxSlice<T, N>;
-    G slice;
+    using Slice = BoxSlice<G>;
+    using Coord = typename Slice::Coord;
+
+    Slice slice;
 
     struct Iterator {
-        decltype(std::begin(std::declval<G&>())) iter;
+        using Iter = decltype(std::begin(std::declval<Slice&>()));
+        Iter iter;
 
         bool operator!=(const Iterator& other) const {
             return iter != other.iter;
@@ -263,41 +293,44 @@ class BoxEnumerator {
         }
 
         auto operator*() const {
-            return std::tuple<glm::ivec3, T&>{iter.coord(), *iter};
+            return std::tuple<Coord, decltype(*iter)>{iter.coord(), *iter};
         }
     };
 
     public:
-    explicit BoxEnumerator(const G& slice) : slice(slice) {}
+    explicit BoxEnumerator(G slice) : slice(std::move(slice)) {}
 
     Iterator begin() { return Iterator{ std::begin(slice) }; }
     Iterator end() { return Iterator{ std::end(slice) }; }
 };
 
-template<typename T, size_t N>
-BoxEnumerator<T, N> enumerate3d(const BoxSlice<T, N>& slice) {
-    return BoxEnumerator<T, N>(slice);
+template<typename G>
+auto enumerate3d(BoxSlice<G> slice) {
+    return BoxEnumerator<G>(std::move(slice));
 }
 
 
 /// 2D Grid
-template<typename T, size_t N>
+template<typename T, size_t N, size_t Units>
 class Grid2D {
+    public:
     using value_type = T;
+    using Coord = Coord2D<Units>;
+    using Slice = PlaneSlice<Grid2D<T, N, Units>>;
 
     private:
     std::unique_ptr<T[]> grid;
 
     public:
-    static const int LENGTH = N; // Length of an axis
-    static const int AREA = N * N; // Area of a side
-    static const int SIZE = AREA * sizeof(T); // Total size of grid in bytes
+    constexpr static int length = N; // Length of an axis
+    constexpr static int area = N * N; // Area of a side
+    constexpr static int size = area * sizeof(T); // Total size of grid in bytes
 
-    Grid2D() : grid(std::make_unique<T[]>(AREA)) {}
+    Grid2D() : grid(std::make_unique<T[]>(area)) {}
 
     // Deep copy constructor
-    Grid2D(const Grid2D& other) : grid(std::make_unique<T[]>(AREA)) {
-        std::copy_n(other.grid.get(), AREA, grid.get());
+    Grid2D(const Grid2D& other) : grid(std::make_unique<T[]>(area)) {
+        std::copy_n(other.grid.get(), area, grid.get());
     }
 
     // Deep copy assignment
@@ -305,7 +338,7 @@ class Grid2D {
         if (this == &other)
             return *this;
 
-        std::copy_n(other.grid.get(), AREA, grid.get());
+        std::copy_n(other.grid.get(), area, grid.get());
 
         return *this;
     }
@@ -314,68 +347,86 @@ class Grid2D {
         return grid.get();
     }
 
-    static constexpr glm::ivec2 index2coord(size_t index) {
-        return index2coord2d<N>(index);
+    static constexpr bool in_bounds(const Coord& coord) {
+        return utils::in_bounds(coord.ivec2(), glm::ivec2{0}, glm::ivec2{N - 1});
     }
 
-    static constexpr size_t coord2index(glm::ivec2 coord) {
-        return coord2index2d<N>(coord);
+    static constexpr bool in_bounds(size_t index) {
+        return index >= 0 && index < area;
     }
 
-    /// Converts from a world coordinate to the inner coordinate of this grid type.
-    /// Basiaclly asking: "Where would this coordinate be, if it was in a grid of this size".
-    static constexpr glm::ivec2 inner(const glm::ivec2& coord) {
-        return inner_coord<N>(coord);
+    static constexpr Coord index2coord(size_t index) {
+        return Coord{glm::ivec2{ index / N, index % N }};
     }
 
-    /// Convert a lower level coordinate to a higher level,
-    /// essentially expanding the coordinates system.
-    static constexpr glm::ivec2 upper(const glm::ivec2& coord) {
-        return upper_coord<N>(coord);
+    static constexpr size_t coord2index(const Coord& coord) {
+        return coord.y() + N * coord.x();
     }
-
-    /// Convert a higher level coordinate to the lower level of this grid.
-    static constexpr glm::ivec2 lower(const glm::ivec2& coord) {
-        return lower_coord<N>(coord);
-    }
-
     // Index using coord
-    constexpr T& operator[](const glm::ivec2& coord) noexcept {
-        assert(in_bounds(coord, glm::ivec2{0}, glm::ivec2{N - 1}) && "Fixed grid coordinate out of bounds");
+    constexpr T& operator[](const Coord& coord) noexcept {
+        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
         return grid[coord2index(coord)];
     }
 
-    constexpr const T& operator[](const glm::ivec2& coord) const noexcept {
-        assert(in_bounds(coord, glm::ivec2{0}, glm::ivec2{N - 1}) && "Fixed grid coordinate out of bounds");
+    constexpr const T& operator[](const Coord& coord) const noexcept {
+        assert(in_bounds(coord) && "Fixed grid coordinate out of bounds");
         return grid[coord2index(coord)];
     }
 
     // Index using flat index
-    constexpr T& operator[](const size_t idx) noexcept {
-        assert(idx >= 0 && idx < AREA);
-        return grid[idx];
+    constexpr T& operator[](const size_t index) noexcept {
+        assert(in_bounds(index));
+        return grid[index];
     }
 
-    constexpr const T& operator[](const size_t idx) const noexcept {
-        assert(idx >= 0 && idx < AREA);
-        return grid[idx];
+    constexpr const T& operator[](const size_t index) const noexcept {
+        assert(in_bounds(index));
+        return grid[index];
     }
 
-    constexpr auto plane_slice(glm::ivec2 start = glm::ivec2{0}, glm::ivec2 end = glm::ivec2{N}) {
-        assert((in_bounds(start, glm::ivec2{0}, glm::ivec2{N}) &&
-                in_bounds(end, start, glm::ivec2{N})));
-        return PlaneSlice<T, N>(*this, start, end);
+    constexpr auto plane_slice(Coord start = Coord{0}, Coord end = Coord{N}) {
+        assert((utils::in_bounds(start.ivec2(), glm::ivec2{0}, glm::ivec2{N}) &&
+                utils::in_bounds(end.ivec2(), start.ivec2(), glm::ivec2{N})));
+        return PlaneSlice(*this, start.ivec2(), end.ivec2());
     }
 
-    constexpr auto flat_slice(size_t start = 0, size_t end = AREA) {
-        assert(start >= 0 && end <= AREA && start <= end);
+    constexpr auto plane_slice(Coord start = Coord{0}, Coord end = Coord{N}) const {
+        assert((utils::in_bounds(start.ivec2(), glm::ivec2{0}, glm::ivec2{N}) &&
+                utils::in_bounds(end.ivec2(), start.ivec2(), glm::ivec2{N})));
+        return PlaneSlice(*this, start.ivec2(), end.ivec2());
+    }
+
+    constexpr auto flat_slice(size_t start = 0, size_t end = area) {
+        assert(start >= 0 && end <= area && start <= end);
+        return FlatSlice(*this, start, end);
+    }
+
+    constexpr auto flat_slice(size_t start = 0, size_t end = area) const {
+        assert(start >= 0 && end <= area && start <= end);
         return FlatSlice(*this, start, end);
     }
 };
 
+// Predefine common units
 template<typename T, size_t N>
+using VoxelGrid2D = Grid2D<T, N, 1>;
+
+template<typename T, size_t N>
+using BrickGrid2D = Grid2D<T, N, VOXEL2BRICK>;
+
+template<typename T, size_t N>
+using ChunkGrid2D = Grid2D<T, N, VOXEL2CHUNK>;
+
+
+template<typename G>
 class PlaneSlice {
-    using G = Grid2D<T, N>;
+    public:
+    using Coord = typename G::Coord;
+
+    using Ref   = std::remove_reference_t<decltype(std::declval<G&>()[std::declval<Coord>()])>;
+    using Ptr   = std::remove_reference_t<Ref>*;
+    using T     = std::remove_cv_t<std::remove_reference_t<Ref>>;
+
     using value_type = T;
 
     private:
@@ -385,17 +436,17 @@ class PlaneSlice {
 
     public:
     PlaneSlice(G& grid, glm::ivec2 start, glm::ivec2 end) 
-        : grid(grid), s(start), e(end) {}
+        : grid(grid), s(std::move(start)), e(std::move(end)) {}
 
     struct Iterator {
         using iterator_category = std::forward_iterator_tag;
         using difference_type   = void;
         using value_type        = T;
-        using reference         = T&;  // or also value_type&
-        using pointer           = T*;  
+        using reference         = Ref;  
+        using pointer           = Ptr;  
 
         Iterator(G& grid, glm::ivec2 start, glm::ivec2 end, glm::ivec2 coord) :
-            grid(&grid), start(start), end(end), c(coord) {}
+            grid(&grid), start(std::move(start)), end(std::move(end)), c(std::move(coord)) {}
 
         reference operator*() const { return (*grid)[c]; }
         pointer operator->() { return &(*grid)[c]; }
@@ -416,7 +467,7 @@ class PlaneSlice {
         friend bool operator== (const Iterator& a, const Iterator& b) { return a.c == b.c; };
         friend bool operator!= (const Iterator& a, const Iterator& b) { return a.c != b.c; };
 
-        glm::ivec2 coord() const { return c - start; }
+        Coord coord() const { return Coord(c - start); }
 
         private:
         G* grid = nullptr;
@@ -429,13 +480,16 @@ class PlaneSlice {
     Iterator end() { return Iterator{ grid, s, e, { e.x, s.y } }; }
 };
 
-template<typename T, size_t N>
+template<typename G>
 class PlaneEnumerator {
-    using G = PlaneSlice<T, N>;
-    G slice;
+    using Slice = PlaneSlice<G>;
+    using Coord = typename Slice::Coord;
+
+    Slice slice;
 
     struct Iterator {
-        decltype(std::begin(std::declval<G&>())) iter;
+        using Iter = decltype(std::begin(std::declval<Slice&>()));
+        Iter iter;
 
         bool operator!=(const Iterator& other) const {
             return iter != other.iter;
@@ -446,25 +500,26 @@ class PlaneEnumerator {
         }
 
         auto operator*() const {
-            return std::tuple<glm::ivec2, T&>{iter.coord(), *iter};
+            return std::tuple<Coord, decltype(*iter)>{iter.coord(), *iter};
         }
     };
 
     public:
-    explicit PlaneEnumerator(const G& slice) : slice(slice) {}
+    explicit PlaneEnumerator(Slice slice) : slice(std::move(slice)) {}
 
     Iterator begin() { return Iterator{ std::begin(slice) }; }
     Iterator end() { return Iterator{ std::end(slice) }; }
 };
 
-template<typename T, size_t N>
-auto enumerate2d(const PlaneSlice<T, N>& slice) {
-    return PlaneEnumerator<T, N>(slice);
+template<typename G>
+auto enumerate2d(PlaneSlice<G> slice) {
+    return PlaneEnumerator<G>(std::move(slice));
 }
 
 template<typename G>
 class FlatSlice {
-    using T = std::remove_reference_t<decltype(std::declval<G&>()[size_t{0}])>;
+    using Ref = std::remove_reference_t<decltype(std::declval<G&>()[size_t{0}])>; // T& or const T&
+    using T   = std::remove_cv_t<std::remove_reference_t<Ref>>;
 
     G& grid;
     size_t s;
@@ -478,7 +533,7 @@ public:
         using iterator_category = std::forward_iterator_tag;
         using difference_type   = std::ptrdiff_t;
         using value_type        = T;
-        using reference         = T&;
+        using reference         = Ref;
         using pointer           = T*;
 
         pointer ptr = nullptr;
@@ -492,6 +547,6 @@ public:
         friend bool operator==(const Iterator&, const Iterator&) = default;
     };
 
-    Iterator begin() { return Iterator{ grid.data() + s }; }
-    Iterator end()   { return Iterator{ grid.data() + e }; }
+    Iterator begin() { return Iterator{ &grid[0] + s }; }
+    Iterator end()   { return Iterator{ &grid[0] + e }; }
 };

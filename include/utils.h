@@ -2,6 +2,8 @@
 
 #include <common.h>
 
+namespace utils {
+
 std::string file2string(const std::string filePath); 
 
 inline constexpr glm::ivec4 unpack32(uint32_t n) {
@@ -29,25 +31,25 @@ inline constexpr int floor_div(int a, int b) {
     return (a >= 0) ? (a / b) : -(( -a + b - 1) / b); // floor(a/b)
 }
 
-inline constexpr size_t coord2index2d(const glm::ivec2& coord, unsigned int dim) {
-    return coord.y + coord.x * dim;
-}
-
-template<size_t N>
-inline constexpr size_t coord2index2d(const glm::ivec2& coord) {
-    return coord2index2d(coord, N);
-}
-
-// Coord to index in 2 and 3 dimensions
-inline constexpr size_t coord2index3d(const glm::ivec3& coord, unsigned int dim) {
-    return coord.z + dim * (coord.y + dim * coord.x);
-}
-
-template<size_t N>
-inline constexpr size_t coord2index3d(const glm::ivec3& coord) {
-    return coord2index3d(coord, N);
-}
-
+// inline constexpr size_t coord2index2d(const glm::ivec2& coord, unsigned int dim) {
+//     return coord.y + coord.x * dim;
+// }
+//
+// template<size_t N>
+// inline constexpr size_t coord2index2d(const glm::ivec2& coord) {
+//     return coord2index2d(coord, N);
+// }
+//
+// // Coord to index in 2 and 3 dimensions
+// inline constexpr size_t coord2index3d(const glm::ivec3& coord, unsigned int dim) {
+//     return coord.z + dim * (coord.y + dim * coord.x);
+// }
+//
+// template<size_t N>
+// inline constexpr size_t coord2index3d(const glm::ivec3& coord) {
+//     return coord2index3d(coord, N);
+// }
+//
 // Index to coord in 2 and 3 dimensions
 inline constexpr glm::ivec2 index2coord2d(size_t index, unsigned int dim) {
     return {
@@ -75,50 +77,57 @@ inline constexpr glm::ivec3 index2coord3d(size_t index) {
 }
 
 // Coordinate conversions in 2d
-template<int N>
-constexpr glm::ivec2 inner_coord(const glm::ivec2& coord) {
-    auto inner = coord % N;
-    inner.x = inner.x < 0 ? N + inner.x : inner.x;
-    inner.y = inner.y < 0 ? N + inner.y : inner.y;
-    return inner;
-}
+// template<int N>
+// constexpr glm::ivec2 inner_coord(const glm::ivec2& coord) {
+//     auto inner = coord % N;
+//     inner.x = inner.x < 0 ? N + inner.x : inner.x;
+//     inner.y = inner.y < 0 ? N + inner.y : inner.y;
+//     return inner;
+// }
 
-template<int N>
-constexpr glm::ivec2 upper_coord(const glm::ivec2& coord) {
+inline constexpr glm::ivec2 floor_div(const glm::ivec2& coord, int scalar) {
     return {
-        floor_div(coord.x, N),
-        floor_div(coord.y, N),
+        floor_div(coord.x, scalar),
+        floor_div(coord.y, scalar),
     };
 }
 
-template<int N>
-constexpr glm::ivec2 lower_coord(const glm::ivec2& coord) {
-    return N * coord;
-}
-
-// Coordinate conversions in 3d
-template<int N>
-constexpr glm::ivec3 inner_coord(const glm::ivec3& coord) {
-    auto inner = coord % N;
-    inner.x = inner.x < 0 ? N + inner.x : inner.x;
-    inner.y = inner.y < 0 ? N + inner.y : inner.y;
-    inner.z = inner.z < 0 ? N + inner.z : inner.z;
-    return inner;
-}
-
-template<int N>
-constexpr glm::ivec3 upper_coord(const glm::ivec3& coord) {
+inline constexpr glm::ivec3 floor_div(const glm::ivec3& coord, int scalar) {
     return {
-        floor_div(coord.x, N),
-        floor_div(coord.y, N),
-        floor_div(coord.z, N),
+        floor_div(coord.x, scalar),
+        floor_div(coord.y, scalar),
+        floor_div(coord.z, scalar)
     };
 }
 
-template<int N>
-constexpr glm::ivec3 lower_coord(const glm::ivec3& coord) {
-    return coord * N;
-}
+// template<int N>
+// constexpr glm::ivec2 lower_coord(const glm::ivec2& coord) {
+//     return N * coord;
+// }
+//
+// // Coordinate conversions in 3d
+// template<int N>
+// constexpr glm::ivec3 inner_coord(const glm::ivec3& coord) {
+//     auto inner = coord % N;
+//     inner.x = inner.x < 0 ? N + inner.x : inner.x;
+//     inner.y = inner.y < 0 ? N + inner.y : inner.y;
+//     inner.z = inner.z < 0 ? N + inner.z : inner.z;
+//     return inner;
+// }
+//
+// template<int N>
+// constexpr glm::ivec3 upper_coord(const glm::ivec3& coord) {
+//     return {
+//         floor_div(coord.x, N),
+//         floor_div(coord.y, N),
+//         floor_div(coord.z, N),
+//     };
+// }
+//
+// template<int N>
+// constexpr glm::ivec3 lower_coord(const glm::ivec3& coord) {
+//     return coord * N;
+// }
 
 // Hash functions for ivec2 and ivec3
 struct IVec2Hash {
@@ -221,4 +230,6 @@ struct Bitset {
     uint32_t* data() const noexcept {
         return words.get();
     }
+};
+
 };

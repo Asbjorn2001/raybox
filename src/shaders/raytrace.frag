@@ -6,8 +6,6 @@
 // layout(location = 2) out uint voxel;
 out vec4 fragment;
 // TODO: Add chunk geometry grid for faster traversal
-// TODO: Create fog for unloaded brickmaps
-// TODO: Apply post-processing pass for unloaded brickmaps
 // TODO: Create texture for materials
 
 // Camera uniforms
@@ -17,14 +15,17 @@ uniform vec2 screenSize;
 uniform ivec3 baseCoord;
 
 // Constants
-uniform uint GRID_DIM;
+uniform uint GRID_DIM; // TODO: Make this a constant power of two for optimization
 
 const uint VOXEL2BRICK = 8;
+const uint BRICK2CHUNK = 8;
+const uint VOXEL2CHUNK = VOXEL2BRICK * BRICK2CHUNK;
+const uint BRICKGRID_VOLUME = BRICK2CHUNK * BRICK2CHUNK * BRICK2CHUNK;
 const uint BITSET_WORD_COUNT = 512 / 32;
-const uint LOD_DISTANCE = 128 * VOXEL2BRICK;
+const uint LOD_DISTANCE = 64 * VOXEL2BRICK;
 const float epsilon = 1e-9;
 
-// TODO: Replace brickmap lodColor with lodVoxel
+// TODO: Replace brickmap lodColor with lodVoxel (name)
 struct Brickmap {
     uint solidMask[BITSET_WORD_COUNT];
     uint voxelPointer;
@@ -38,28 +39,32 @@ struct Material {
     float textureVariance;
 };
 
-layout(std430, binding = 0) buffer brickmapBuffer {
-    Brickmap brickmaps[];
-};
-
-layout(std430, binding = 1) buffer brickGridBuffer {
-    uint brickGrid[];
-};
-
-layout(std430, binding = 2) buffer voxelBuffer {
+layout(std430, binding = 0) buffer voxelBuffer {
     uint voxels[];
 };
 
-layout(std430, binding = 3) buffer feedbackBuffer {
-    uint count;
-    uint brickIndices[];
+layout(std430, binding = 1) buffer brickmapBuffer {
+    Brickmap brickmaps[];
 };
 
-layout(std430, binding = 4) buffer requestFlagsBuffer {
+layout(std430, binding = 2) buffer brickGridBuffer {
+    uint brickGrids[][BRICKGRID_VOLUME];
+};
+
+layout(std430, binding = 3) buffer chunkGridBuffer {
+    uint chunkGrid[];
+}
+
+layout(std430, binding = 4) buffer feedbackBuffer {
+    uint count;
+    uint chunkIndices[];
+};
+
+layout(std430, binding = 5) buffer requestFlagsBuffer {
     uint requested[];
 };
 
-layout(std430, binding = 5) buffer materialBuffer {
+layout(std430, binding = 6) buffer materialBuffer {
     Material materials[];
 };
 
@@ -71,16 +76,16 @@ vec3 unpackColor(uint color) {
     return unpackUnorm4x8(color).abg;
 }
 
-uint getBrickIndex(uint brickPointer) {
-    return brickPointer >> 8;
+uint getIndex(uint ptr) {
+    return ptr >> 8;
 }
 
-bool hasGeometry(uint brickPointer) {
-    return (brickPointer & 1u) != 0;
+bool hasGeometry(uint ptr) {
+    return (ptr & 1u) != 0;
 }
 
-bool isLoaded(uint brickPointer) {
-    return (brickPointer & 2u) != 0;
+bool isLoaded(uint ptr) {
+    return (ptr & 2u) != 0;
 }
 
 // Count the number of bits up to the given bit position in the given words.
@@ -113,8 +118,8 @@ bool isSolid(Brickmap brickmap, uvec3 voxelCoord) {
     return (brickmap.solidMask[bitPos / 32u] & (1u << (bitPos % 32))) != 0;
 }
 
-void requestBrickmap(uvec3 brickCoord) {
-    uint bitPos = coord2index(brickCoord, GRID_DIM);
+void requestChunk(uvec3 chunkCoord) {
+    uint bitPos = coord2index(chunkCoord, GRID_DIM);
 
     uint word = bitPos / 32u;
     uint bit = 1u << (bitPos % 32u);
@@ -125,11 +130,17 @@ void requestBrickmap(uvec3 brickCoord) {
         return;
 
     uint index = atomicAdd(count, 1u);
-    if (index < brickIndices.length()) {
-        brickIndices[index] = bitPos;
+    if (index < chunkIndices.length()) {
+        chunkIndices[index] = bitPos;
     } else {
         atomicAnd(requested[word], ~bit);
     }
+}
+
+// TODO: Only request brickmaps when they are in LOD distance.
+void requestBrickmap(uvec3 brickCoord) {
+    uvec3 chunkCoord = brickCoord / BRICK2CHUNK;
+    requestChunk(chunkCoord);
 }
 
 struct RayResult {
@@ -156,7 +167,7 @@ RayResult traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
         }
     }
 
-    while (true) {
+    for (int i = 0; i < VOXEL2BRICK * 2; i++) {
         if (any(lessThan(voxelCoord, uvec3(0))) ||
             any(greaterThanEqual(voxelCoord, uvec3(VOXEL2BRICK)))) break;
 
@@ -199,7 +210,7 @@ RayResult traverseBrickmap(vec3 rayOrigin, vec3 rayDir, Brickmap brickmap) {
     return noHit;
 }
 
-RayResult traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
+RayResult traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint brickGridIndex) {
     vec3 step = sign(rayDir);
     vec3 brickCoord = floor(rayOrigin);
     vec3 tDelta = abs(1.0 / rayDir);
@@ -212,11 +223,12 @@ RayResult traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         }
     }
 
-    for (int i = 0; i < maxSteps; i++) {
+    for (int i = 0; i < 2 * BRICK2CHUNK; i++) {
         if (any(lessThan(brickCoord, vec3(0.0))) ||
-            any(greaterThanEqual(brickCoord, vec3(GRID_DIM)))) break;
+            any(greaterThanEqual(brickCoord, vec3(BRICK2CHUNK)))) break;
 
-        uint brickPointer = brickGrid[coord2index(uvec3(brickCoord), GRID_DIM)];
+        uint brickIndex = coord2index(uvec3(brickCoord), BRICK2CHUNK);
+        uint brickPointer = brickGrids[brickGridIndex][brickIndex];
         bool loaded = isLoaded(brickPointer);
 
         if (hasGeometry(brickPointer)) {
@@ -242,11 +254,11 @@ RayResult traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
                 requestBrickmap(uvec3(brickCoord));
                 hitPos = hitPos * VOXEL2BRICK + normal * epsilon;
                 uvec3 voxelCoord = uvec3(brickCoord * VOXEL2BRICK);
-                return RayResult(true, hitPos, voxelCoord, normal, brickPointer, dist);  // Brickpointer stores the LOD color
+                return RayResult(true, hitPos, voxelCoord, normal, brickPointer, dist);
             }
 
             // Get the brickmap at the loaded pointer
-            Brickmap brickmap = brickmaps[getBrickIndex(brickPointer)];
+            Brickmap brickmap = brickmaps[getIndex(brickPointer)];
 
             vec3 voxelOrigin = i == 0 ? (rayOrigin - brickCoord) * VOXEL2BRICK
                 : (hitPos - brickCoord) * VOXEL2BRICK;
@@ -276,6 +288,82 @@ RayResult traverseBrickGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
         } else {
             tMax.z += tDelta.z; // Move along Z
             brickCoord.z += step.z;
+        }
+    }
+
+    return noHit;
+}
+
+RayResult traverseChunkGrid(vec3 rayOrigin, vec3 rayDir, uint maxSteps) {
+    vec3 step = sign(rayDir);
+    vec3 chunkCoord = floor(rayOrigin);
+    vec3 tDelta = abs(1.0 / rayDir);
+    vec3 tMax;
+    for (int i = 0; i < 3; i++) {
+        if (rayDir[i] < 0) {
+            tMax[i] = (rayOrigin[i] - chunkCoord[i]) * tDelta[i];
+        } else {
+            tMax[i] = (chunkCoord[i] + 1 - rayOrigin[i]) * tDelta[i];
+        }
+    }
+
+    for (int i = 0; i < maxSteps; i++) {
+        if (any(lessThan(chunkCoord, vec3(0.0))) ||
+            any(greaterThanEqual(chunkCoord, vec3(GRID_DIM)))) break;
+
+        uint chunkPointer = chunkGrid[coord2index(uvec3(chunkCoord), GRID_DIM)];
+
+        if (!isLoaded(chunkPointer)) {
+            requestChunk(uvec3(chunkCoord));
+            return noHit;
+        }
+
+        if (hasGeometry(chunkPointer)) {
+            vec3 tEntry = tMax - tDelta;
+            vec3 hitPos = rayOrigin;
+            vec3 normal = vec3(0.0);
+            if (tEntry.x >= tEntry.y && tEntry.x >= tEntry.z) {
+                normal = vec3(-step.x, 0.0, 0.0); // X-axis normal
+                hitPos += rayDir * tEntry.x;
+            } else if (tEntry.y >= tEntry.z) {
+                normal = vec3(0.0, -step.y, 0.0); // Y-axis normal
+                hitPos += rayDir * tEntry.y;
+            } else {
+                normal = vec3(0.0, 0.0, -step.z); // Z-axis normal
+                hitPos += rayDir * tEntry.z;
+            }
+
+            // Distance meassured in voxels
+            float dist = distance(rayOrigin, hitPos) * VOXEL2CHUNK;
+
+            // Get the brickgrid at the loaded pointer
+            uint brickGrid[BRICKGRID_VOLUME] = brickGrids[getIndex(chunkPointer)];
+
+            vec3 brickOrigin = i == 0 ? (rayOrigin - chunkCoord) * BRICK2CHUNK
+                : (hitPos - chunkCoord) * BRICK2CHUNK;
+
+            brickOrigin = clamp(brickOrigin, vec3(0.0), vec3(BRICK2CHUNK - 1e-6));
+
+            RayResult result = traverseBrickGrid(brickOrigin, rayDir, getIndex(chunkPointer));
+            if (result.hit) {
+                result.hitPos += i == 0 ? vec3(0.0) : hitPos * VOXEL2CHUNK;
+                result.voxelCoord += uvec3(chunkCoord * VOXEL2CHUNK);
+                result.dist += dist;
+                // result.voxel = result.dist > LOD_DISTANCE ? brickmap.lodColor : result.voxel; // Adjust for LOD
+                return result;
+            }
+        }
+
+        // Move to the next brickmap in the direction of the smallest distance
+        if (tMax.x < tMax.y && tMax.x < tMax.z) {
+            tMax.x += tDelta.x; // Move along X
+            chunkCoord.x += step.x;
+        } else if (tMax.y < tMax.z) {
+            tMax.y += tDelta.y; // Move along Y
+            chunkCoord.y += step.y;
+        } else {
+            tMax.z += tDelta.z; // Move along Z
+            chunkCoord.z += step.z;
         }
     }
 
@@ -312,7 +400,7 @@ float hash3i(ivec3 p) {
 
 void main() {
     // Convert camera position to the brick coordinate system.
-    vec3 rayOrigin = cameraPos / VOXEL2BRICK;
+    vec3 rayChunkOrigin = cameraPos / VOXEL2CHUNK;
 
     // Convert screen-space to Normalized Device Coordinates (NDC)
     vec2 ndc = (gl_FragCoord.xy / screenSize) * 2.0 - 1.0; // Map to range [-1, 1]
@@ -333,7 +421,7 @@ void main() {
     float dist = GRID_DIM * VOXEL2BRICK; // Max distance in voxels
     vec3 color = vec3(0.0);
 
-    RayResult cameraRay = traverseBrickGrid(rayOrigin, rayDir, 512);
+    RayResult cameraRay = traverseChunkGrid(rayOrigin, rayDir, 64);
     if (cameraRay.hit) {
         Material material = materials[cameraRay.voxel];
 

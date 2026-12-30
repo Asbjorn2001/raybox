@@ -19,10 +19,10 @@
 #include <ranges>
 
 // Number of brick maps per chunk per axis
-constexpr int BRICK2CHUNK = 4; 
+constexpr int BRICK2CHUNK = 8; 
 
 // Number of chunks per axis
-constexpr int CHUNK2WORLD = 64; 
+constexpr int CHUNK2WORLD = 16; 
 
 // Number of voxels per brick map per axis
 constexpr int VOXEL2BRICK = 8;

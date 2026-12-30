@@ -1,15 +1,55 @@
 #pragma once
 
+#include <chunk.h>
 #include <common.h>
-#include <brickmap.h>
 #include <allocator.h>
 #include <glad/glad.h>
 
-constexpr int MAX_BRICKMAPS = BRICK2WORLD * BRICK2WORLD * BRICK2WORLD / 8;
+constexpr int MAX_BRICKMAPS = MAX_CHUNKS * BRICK2CHUNK * BRICK2CHUNK * BRICK2CHUNK / 2;
 constexpr size_t MAX_SETS = MAX_BRICKMAPS / 8;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-constexpr size_t MAX_FEEDBACK = BRICK2WORLD * BRICK2WORLD / 8;
+constexpr size_t MAX_FEEDBACK = 512;
+
+struct Pointer {
+    uint32_t bits = 0; // Defaults to unloaded with no geometry
+
+    // Makes a pointer with no geometry, but with the loaded bit set
+    static Pointer empty() {
+        return Pointer(0x2);
+    }
+
+    // Makes an unloaded pointer with an LOD color and geometry bit set
+    static Pointer unloaded(uint32_t lod_color) {
+        return Pointer((lod_color << 8) | 0x1); 
+    }
+
+    // Makes a pointer loaded and and geometry bit set
+    static Pointer loaded(uint32_t pointer) {
+        return Pointer((pointer << 8) | 0x3);
+    }
+
+    uint32_t index() const { return bits >> 8; }
+    uint32_t lod_color() const { return bits >> 8; }
+    uint8_t flags() const { return uint8_t(bits & 0xFF); }
+    bool has_geometry() const { return bits & 0x1; }
+    bool is_loaded() const { return bits & 0x2; }
+
+    friend std::ostream& operator<<(std::ostream& os, Pointer brickPointer) {
+        bool hasGeometry = brickPointer.has_geometry();
+        bool isLoaded = brickPointer.is_loaded();
+        if (isLoaded && hasGeometry) {
+            return os << "L"; // Loaded and geometry
+        } else if (hasGeometry) {
+            return os << "U"; // Unloaded with geometry
+        } else {
+            return os << "E"; // Empty
+        }
+    }
+};
+
+using BrickPointer = Pointer;
+using ChunkPointer = Pointer;
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
@@ -17,27 +57,34 @@ constexpr size_t MAX_FEEDBACK = BRICK2WORLD * BRICK2WORLD / 8;
 // Check for brickmaps that have been generated, and ready to be (re)uploaded to GPU.
 // Keep BrickGrid (pointers) up to date.
 class GPUStream {
-    using BrickGrid = Grid3D<BrickPointer, BRICK2WORLD>;
+    public:
+    using ChunkGrid = ChunkGrid3D<ChunkPointer, CHUNK2WORLD>;
+    using BrickGrid = BrickGrid3D<BrickPointer, BRICK2CHUNK>;
+    using RequestFlags = utils::Bitset<ChunkGrid::volume>;
+
     struct RawBrickmap {
         uint32_t solidMask[Brickmap::Bitset::WORD_COUNT];
         uint32_t voxelPointer;
         uint32_t lodColor;
     };
+
     struct FeedbackBuffer {
         uint32_t count;
-        uint32_t brickIndices[MAX_FEEDBACK];
+        uint32_t indices[MAX_FEEDBACK];
     };
 
     private:
-    GLuint brickGridBuffer;
-    GLuint brickmapBuffer;
     GLuint voxelBuffer;
+    GLuint brickmapBuffer;
+    GLuint brickGridBuffer;
+    GLuint chunkGridBuffer;
     GLuint feedbackBuffer;
     GLuint requestFlagsBuffer;
     GLuint materialBuffer;
 
     // GPU allocators
     FixedBlockAllocator<RawBrickmap, MAX_BRICKMAPS> brickmapAllocator;
+    FixedBlockAllocator<BrickGrid, MAX_CHUNKS> chunkAllocator;
     SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxelAllocator;
 
     // Maps brickmaps to their respective voxel pointers for deletion;
@@ -46,12 +93,16 @@ class GPUStream {
     public:
     GPUStream(); 
 
-    GLuint upload_brickmap(const Brickmap& brickmap);
-    void delete_brickmap(GLuint pointer);
+    GLuint upload_chunk(const Chunk& chunk);
+    void delete_chunk(ChunkPointer ptr);
+    // void update_chunk(Pointer ptr, const Chunk& newChunk);
 
-    void upload_brickgrid(const BrickGrid& brickGrid);
-    void upload_brick_pointer(BrickPointer pointer, size_t index);
-    void upload_request_flags(const Bitset<BrickGrid::VOLUME>& flags);
+    GLuint upload_brickmap(const Brickmap& brickmap);
+    void delete_brickmap(BrickPointer ptr);
+
+    void upload_chunkgrid(const ChunkGrid& brickGrid);
+    void upload_chunk_pointer(ChunkPointer ptr, size_t index);
+    void upload_request_flags(const RequestFlags& flags);
 
     std::vector<glm::ivec3> fetch_feedback();
 

@@ -140,7 +140,7 @@ TerrainMap::TerrainMap(const TerrainData& data) {
 
             for (int xInner = 0; xInner < VOXEL2SAMPLE; ++xInner) {
                 for (int zInner = 0; zInner < VOXEL2SAMPLE; ++zInner) {
-                    auto voxelCoord = baseCoord + glm::ivec2{xInner, zInner};
+                    auto voxelCoord = VoxelCoord2D(baseCoord + glm::ivec2{xInner, zInner});
 
                     // Lerp between samples
                     float tRight = fade(float(xInner) / float(VOXEL2SAMPLE));
@@ -164,7 +164,7 @@ TerrainMap::TerrainMap(const TerrainData& data) {
     }
 }
 
-std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const glm::ivec2& mapCoord) {
+std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const TerrainMapCoord2D& mapCoord) {
     std::shared_ptr<std::promise<std::shared_ptr<TerrainMap>>> promise;
     std::shared_future<std::shared_ptr<TerrainMap>> future;
 
@@ -199,13 +199,13 @@ std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const glm::ivec
     return future;
 }
 
-TerrainMap Terrain::load(const glm::ivec2& mapCoord) {
-    glm::ivec2 base = mapCoord * TERRAIN_MAP_SIZE; 
+TerrainMap Terrain::load(const TerrainMapCoord2D& mapCoord) {
+    auto base = mapCoord * TERRAIN_MAP_SIZE; 
     auto response = terrainCli.Get("/terrain", httplib::Params{
-            { "i1", std::to_string(base.x) },
-            { "j1", std::to_string(base.y) },
-            { "i2", std::to_string(base.x + TERRAIN_MAP_SIZE + 1) },
-            { "j2", std::to_string(base.y + TERRAIN_MAP_SIZE + 1) },
+            { "i1", std::to_string(base.x()) },
+            { "j1", std::to_string(base.y()) },
+            { "i2", std::to_string(base.x() + TERRAIN_MAP_SIZE + 1) },
+            { "j2", std::to_string(base.y() + TERRAIN_MAP_SIZE + 1) },
             { "scale", "1" },
             });
     if (!response || response->status != 200) {
@@ -258,7 +258,7 @@ float Terrain::Region::heighest_elevation() {
     return it->elevation;
 }
 
-bool Terrain::terrain_loading_at(const glm::ivec2& mapCoord) {
+bool Terrain::terrain_loading_at(const TerrainMapCoord2D& mapCoord) {
     if (auto it = terrainMaps.find(mapCoord); it != terrainMaps.end() &&
         it->second.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         return true;
@@ -266,17 +266,18 @@ bool Terrain::terrain_loading_at(const glm::ivec2& mapCoord) {
     return false;
 }
 
-TerrainSample Terrain::terrain_at(const glm::ivec2& worldCoord) {
-    auto map = get_map(TerrainMap::TerrainGrid::upper(worldCoord)).get();
-    return map->terrain[TerrainMap::TerrainGrid::inner(worldCoord)];
+TerrainSample Terrain::terrain_at(const VoxelCoord2D& worldCoord) {
+    auto map = get_map(worldCoord.parent<TerrainMapCoord2D>()).get();
+    return map->terrain[worldCoord.offset_in<TerrainMapCoord2D>()];
 }
 
-Terrain::Region Terrain::terrain_at(const glm::ivec2& from, const glm::ivec2& to) {
-    assert(glm::all(glm::greaterThan(to, from)));
-    assert(TerrainMap::TerrainGrid::upper(from) == TerrainMap::TerrainGrid::upper(to - glm::ivec2{1}));
+Terrain::Region Terrain::terrain_at(const VoxelCoord2D& from, const VoxelCoord2D& to) {
+    assert(glm::all(glm::greaterThan(to.ivec2(), from.ivec2())));
+    assert(from.parent<TerrainMapCoord2D>() == 
+          (to - VoxelCoord2D(glm::ivec2{1})).parent<TerrainMapCoord2D>());
 
-    auto mapCoord = TerrainMap::TerrainGrid::upper(from);
-    auto base = TerrainMap::TerrainGrid::lower(mapCoord);
+    auto mapCoord = from.parent<TerrainMapCoord2D>();
+    auto base = mapCoord.as<VoxelCoord2D>();
 
     auto map = get_map(mapCoord).get();
     auto slice = map->terrain.plane_slice(from - base, to - base);

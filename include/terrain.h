@@ -29,6 +29,8 @@ constexpr int CHUNK2TERRAIN = VOXEL2TERRAIN / VOXEL2CHUNK;
 // Maximum number of terrain maps allowed in cache
 constexpr int MAX_TERRAIN_MAPS = (2 * CHUNK2WORLD * CHUNK2WORLD) / (CHUNK2TERRAIN * CHUNK2TERRAIN);
 
+using TerrainMapCoord2D = Coord2D<VOXEL2TERRAIN>;
+
 enum class Temperature {
     TROPICAL,
     TEMPERATE,
@@ -95,7 +97,7 @@ struct TerrainData {
 };
 
 struct TerrainMap {
-    using TerrainGrid = Grid2D<TerrainSample, VOXEL2TERRAIN>;
+    using TerrainGrid = VoxelGrid2D<TerrainSample, VOXEL2TERRAIN>;
 
     TerrainMap(const TerrainData& data);
 
@@ -110,19 +112,19 @@ struct TerrainMap {
 class Terrain {
     struct CacheEntry {
         std::shared_future<std::shared_ptr<TerrainMap>> future;
-        std::list<glm::ivec2>::iterator lruIt;
+        std::list<TerrainMapCoord2D>::iterator lruIt;
     };
 
     struct Region {
         std::shared_ptr<TerrainMap> map;
-        PlaneSlice<TerrainSample, VOXEL2TERRAIN> slice;
+        TerrainMap::TerrainGrid::Slice slice;
 
         float heighest_elevation(); 
     };
 
     private:
-    std::unordered_map<glm::ivec2, CacheEntry, IVec2Hash> terrainMaps;
-    std::list<glm::ivec2> lru;
+    std::unordered_map<TerrainMapCoord2D, CacheEntry, utils::IVec2Hash> terrainMaps;
+    std::list<TerrainMapCoord2D> lru;
 
     // Terrain workers
     WorkerPool workers{5};
@@ -133,18 +135,18 @@ class Terrain {
 
     std::mutex cacheMutex;
 
-    std::shared_future<std::shared_ptr<TerrainMap>> get_map(const glm::ivec2& mapCoord);
+    std::shared_future<std::shared_ptr<TerrainMap>> get_map(const TerrainMapCoord2D& mapCoord);
 
-    TerrainMap load(const glm::ivec2& mapCoord);
+    TerrainMap load(const TerrainMapCoord2D& mapCoord);
     void evict();
 
     public:
     Terrain();
 
     // Returns true if terrain is currently loading at this map coord
-    bool terrain_loading_at(const glm::ivec2& mapCoord);
-    TerrainSample terrain_at(const glm::ivec2& worldCoord);
-    Region terrain_at(const glm::ivec2& from, const glm::ivec2& to);
+    bool terrain_loading_at(const TerrainMapCoord2D& mapCoord);
+    TerrainSample terrain_at(const VoxelCoord2D& worldCoord);
+    Region terrain_at(const VoxelCoord2D& from, const VoxelCoord2D& to);
 
     void biome(const TerrainSample& sample);
 };
