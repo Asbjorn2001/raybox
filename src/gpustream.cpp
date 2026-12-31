@@ -27,7 +27,7 @@ GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)
     glCreateBuffers(1, &brickGridBuffer);
     glNamedBufferStorage(
         brickGridBuffer,
-        BrickGrid::SIZE,
+        BrickGrid::size,
         nullptr,
         GL_DYNAMIC_STORAGE_BIT
     );
@@ -36,7 +36,7 @@ GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)
     glCreateBuffers(1, &chunkGridBuffer);
     glNamedBufferStorage(
         chunkGridBuffer,
-        BrickGrid::SIZE,
+        BrickGrid::size,
         nullptr,
         GL_DYNAMIC_STORAGE_BIT
     );
@@ -58,7 +58,7 @@ GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)
     RequestFlags flags{};
     glNamedBufferStorage(
         requestFlagsBuffer,
-        flags.SIZE,
+        flags.size,
         flags.data(),
         GL_DYNAMIC_STORAGE_BIT
     );
@@ -75,7 +75,7 @@ GPUStream::GPUStream() : voxelPointers(std::make_unique<size_t[]>(MAX_BRICKMAPS)
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, materialBuffer);
 } 
 
-std::vector<glm::ivec3> GPUStream::fetch_feedback() {
+std::vector<ChunkCoord3D> GPUStream::fetch_feedback() {
     // Read feedback 
     uint32_t count;
     glGetNamedBufferSubData(
@@ -115,7 +115,7 @@ void GPUStream::upload_request_flags(const RequestFlags& flags) {
     glNamedBufferSubData(
         requestFlagsBuffer,
         0,
-        flags.SIZE,
+        flags.size,
         flags.data()
     );
 }
@@ -125,9 +125,9 @@ GLuint GPUStream::upload_chunk(const Chunk& chunk) {
     auto slice = chunk.brickGrid.flat_slice();
     for (const auto [i, brickmap] : std::views::enumerate(slice)) {
         if (brickmap.has_geometry())
-            brickPtrGrid[i] = Pointer::loaded(upload_brickmap(preprocess(brickmap)));
+            brickPtrGrid[i] = BrickPointer::loaded(upload_brickmap(preprocess(brickmap)));
         else
-            brickPtrGrid[i] = Pointer::empty();
+            brickPtrGrid[i] = BrickPointer::empty();
     }
 
     auto chunkResult = chunkAllocator.malloc();
@@ -139,15 +139,15 @@ GLuint GPUStream::upload_chunk(const Chunk& chunk) {
 
     glNamedBufferSubData(
         chunkGridBuffer,
-        chunkOffset * BrickGrid::SIZE,
-        BrickGrid::SIZE,
+        chunkOffset * BrickGrid::size,
+        BrickGrid::size,
         &brickPtrGrid
     );
 
     return chunkOffset;
 }
 
-void GPUStream::delete_chunk(Pointer ptr) {
+void GPUStream::delete_chunk(ChunkPointer ptr) {
     chunkAllocator.free(ptr.index());
 }
 
@@ -181,7 +181,7 @@ GLuint GPUStream::upload_brickmap(const Brickmap& brickmap) {
     glNamedBufferSubData(
         brickmapBuffer,
         brickmapOffset * sizeof(RawBrickmap),
-        Brickmap::Bitset::SIZE,
+        Brickmap::Bitset::size,
         brickmap.solidMask.data()
     );
 
@@ -196,7 +196,7 @@ GLuint GPUStream::upload_brickmap(const Brickmap& brickmap) {
     return brickmapOffset;
 }
 
-void GPUStream::delete_brickmap(Pointer ptr) {
+void GPUStream::delete_brickmap(BrickPointer ptr) {
     auto index = ptr.index();
     size_t voxelPointer = voxelPointers[index];
     voxelAllocator.free(voxelPointer);
@@ -205,18 +205,18 @@ void GPUStream::delete_brickmap(Pointer ptr) {
 
 void GPUStream::upload_chunkgrid(const ChunkGrid& chunkGrid) {
     glNamedBufferSubData(
-        brickGridBuffer,
+        chunkGridBuffer,
         0,
-        BrickGrid::SIZE,
+        BrickGrid::size,
         chunkGrid.data()
     );
 }
 
-void GPUStream::upload_chunk_pointer(Pointer ptr, size_t index) {
+void GPUStream::upload_chunk_pointer(ChunkPointer ptr, size_t index) {
      glNamedBufferSubData(
          chunkGridBuffer,
-         index * sizeof(Pointer),
-         sizeof(Pointer),
+         index * sizeof(ChunkPointer),
+         sizeof(ChunkPointer),
          &ptr
      );
 }

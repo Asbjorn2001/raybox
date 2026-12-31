@@ -36,13 +36,13 @@ struct Chunk {
 class ChunkPool {
     struct CacheEntry {
         std::shared_future<std::shared_ptr<Chunk>> future;
-        std::list<ChunkCoord3D>::iterator lruIt;
+        std::list<glm::ivec3>::iterator lruIt;
     };
 
     private:
     // Cache objects
-    std::unordered_map<ChunkCoord3D, CacheEntry, utils::IVec3Hash> chunks;
-    std::list<ChunkCoord3D> lru;
+    std::unordered_map<glm::ivec3, CacheEntry, utils::IVec3Hash> chunks;
+    std::list<glm::ivec3> lru;
 
     // Terrain map for procedural generation
     Terrain terrain;

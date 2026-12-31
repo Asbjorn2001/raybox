@@ -96,35 +96,39 @@ struct TerrainData {
     }
 };
 
-struct TerrainMap {
-    using TerrainGrid = VoxelGrid2D<TerrainSample, VOXEL2TERRAIN>;
+using TerrainMap = VoxelGrid2D<TerrainSample, VOXEL2TERRAIN>;
+float fade(float t);
+TerrainMap generate(const TerrainData& data);
 
-    TerrainMap(const TerrainData& data);
-
-    TerrainGrid terrain;
-
-    // Improved interpolation curve
-    static float fade(float t) {
-        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
-    }
-};
+// struct TerrainMap {
+//     using TerrainGrid = VoxelGrid2D<TerrainSample, VOXEL2TERRAIN>;
+//
+//     TerrainMap(const TerrainData& data);
+//
+//     TerrainGrid terrain;
+//
+//     // Improved interpolation curve
+//     static float fade(float t) {
+//         return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+//     }
+// };
 
 class Terrain {
     struct CacheEntry {
         std::shared_future<std::shared_ptr<TerrainMap>> future;
-        std::list<TerrainMapCoord2D>::iterator lruIt;
+        std::list<glm::ivec2>::iterator lruIt;
     };
 
     struct Region {
         std::shared_ptr<TerrainMap> map;
-        TerrainMap::TerrainGrid::Slice slice;
+        TerrainMap::Slice slice;
 
         float heighest_elevation(); 
     };
 
     private:
-    std::unordered_map<TerrainMapCoord2D, CacheEntry, utils::IVec2Hash> terrainMaps;
-    std::list<TerrainMapCoord2D> lru;
+    std::unordered_map<glm::ivec2, CacheEntry, utils::IVec2Hash> terrainMaps;
+    std::list<glm::ivec2> lru;
 
     // Terrain workers
     WorkerPool workers{5};

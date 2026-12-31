@@ -39,8 +39,8 @@ Voxel World::remove(const VoxelCoord3D& worldCoord) {
 // terrain server.
 void World::update(const VoxelCoord3D& worldCenter) {
     // Pointers to brickmaps to delete after brickgrid update
-    std::vector<Pointer> chunksToDelete;
-    std::vector<ChunkCoord3D> dirtyGridCoords;
+    std::vector<ChunkPointer> chunksToDelete;
+    std::vector<ChunkCoord3D> dirtyCoords;
 
     // 1. Check all ready futures, and upload brickmaps
     size_t processed = 0;
@@ -67,12 +67,11 @@ void World::update(const VoxelCoord3D& worldCenter) {
                 chunksToDelete.push_back(oldPointer);
 
             if (chunk.has_geometry()) {
-                chunkGrid[newLocal] =
-                    Pointer::loaded(gpuStream.upload_chunk(chunk));
+                chunkGrid[newLocal] = ChunkPointer::loaded(gpuStream.upload_chunk(chunk));
             } else {
-                chunkGrid[newLocal] = Pointer::empty();
+                chunkGrid[newLocal] = ChunkPointer::empty();
             }
-            dirtyGridCoords.push_back(newLocal);
+            dirtyCoords.push_back(newLocal);
         }
 
         // Future is done, and can be deleted from request buffer
@@ -116,7 +115,7 @@ void World::update(const VoxelCoord3D& worldCenter) {
         baseVoxelCoord = baseChunkCoord.as<VoxelCoord3D>();
 
         // Shift grid in the opposite direction of the base shift, and free out-of-bounds brickmaps
-        for (Pointer deletedPointer : chunkGrid.shift(-delta)) {
+        for (ChunkPointer deletedPointer : chunkGrid.shift(-delta.ivec3())) {
             if (deletedPointer.is_loaded() && deletedPointer.has_geometry())
                 chunksToDelete.push_back(deletedPointer);
         }
@@ -142,12 +141,12 @@ void World::update(const VoxelCoord3D& worldCenter) {
         gpuStream.upload_chunkgrid(chunkGrid);
         gpuStream.upload_request_flags(flags);
     } else { // Otherwise only upload the dirty brick pointers
-        for (auto coord : dirtyGridCoords) {
+        for (auto coord : dirtyCoords) {
             gpuStream.upload_chunk_pointer(chunkGrid[coord], ChunkGrid::coord2index(coord));
         } 
     }
 
     // Delete brickmaps at last
-    for (Pointer ptr : chunksToDelete) 
+    for (ChunkPointer ptr : chunksToDelete) 
         gpuStream.delete_chunk(ptr);
 }

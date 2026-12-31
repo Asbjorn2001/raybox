@@ -91,13 +91,13 @@ int main() {
     glEnable(GL_CULL_FACE);
 
     Player player = { glm::vec3{-1500.0, 0.0, -500.0}, 0.0, 0.0 };
-    World world{glm::ivec3(player.position)};
+    World world{VoxelCoord3D(player.position)};
 
     GLuint screenVao = generate_vao(screenQuad);
 
     // Fetch shader text
-    const std::string vertexShaderText = file2string("src/shaders/raytrace.vert");
-    const std::string fragmentShaderText = file2string("src/shaders/raytrace.frag");
+    const std::string vertexShaderText = utils::file2string("src/shaders/raytrace.vert");
+    const std::string fragmentShaderText = utils::file2string("src/shaders/raytrace.frag");
 
     // Compile and link program
     auto programResult = create_program(vertexShaderText, fragmentShaderText);
@@ -170,10 +170,10 @@ int main() {
             std::cout << std::format("Position: {}, {}, {}\n", player.position.x, player.position.y, player.position.z);
         }
 
-        world.update(player.position);
+        world.update(VoxelCoord3D(player.position));
 
-        glm::ivec3 baseCoord = world.base_coord();
-        glm::vec3 localCameraPos = camera.position - glm::vec3(world.base_coord());
+        auto baseCoord = world.base_coord();
+        glm::vec3 localCameraPos = camera.position - glm::vec3(world.base_coord().ivec3());
         glm::mat4 v = glm::lookAt(localCameraPos, localCameraPos + view_dir, camera.up);
         glm::mat4 p = glm::perspective(camera.fov, ratio, near, far);
         glm::mat4 inverseVP = glm::inverse(p * v);

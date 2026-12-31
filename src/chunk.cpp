@@ -96,7 +96,7 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const ChunkCoord3D& wo
         std::lock_guard lock(cacheMutex);
 
         // Check if future already exists and return it
-        if (auto it = chunks.find(worldCoord); it != chunks.end()) {
+        if (auto it = chunks.find(worldCoord.ivec3()); it != chunks.end()) {
             lru.splice(lru.begin(), lru, it->second.lruIt);
             return it->second.future;
         }
@@ -106,8 +106,8 @@ std::shared_future<std::shared_ptr<Chunk>> ChunkPool::get(const ChunkCoord3D& wo
         future = promise->get_future().share();
 
         // Insert in cache
-        lru.push_front(worldCoord);
-        chunks.emplace(worldCoord, CacheEntry{future, lru.begin()});
+        lru.push_front(worldCoord.ivec3());
+        chunks.emplace(worldCoord.ivec3(), CacheEntry{future, lru.begin()});
 
         // Evict if cache is full
         evict();

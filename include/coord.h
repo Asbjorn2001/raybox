@@ -68,7 +68,7 @@ public:
     inline Coord3D offset_in() const noexcept {
         constexpr int Scale = OtherCoord::units / units;
         glm::ivec3 inner = coord % Scale;
-        return OtherCoord(
+        return Coord3D(
             inner.x < 0 ? Scale + inner.x : inner.x,
             inner.y < 0 ? Scale + inner.y : inner.y,
             inner.z < 0 ? Scale + inner.z : inner.z

@@ -15,7 +15,7 @@
 // Update and upload brickGrid indices according to new world center position, potentially loading in new chunks.
 // Generate and upload brickmaps according to GPU requests.
 class World {
-    using ChunkGrid = ChunkGrid3D<Pointer, CHUNK2WORLD>;
+    using ChunkGrid = ChunkGrid3D<ChunkPointer, CHUNK2WORLD>;
 
     struct RequestEntry {
         ChunkCoord3D chunkCoord;

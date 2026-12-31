@@ -127,8 +127,13 @@ TerrainData parse_terrain_response(
     return result;
 }
 
-TerrainMap::TerrainMap(const TerrainData& data) {
+float fade(float t) {
+    return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+}
+
+TerrainMap generate(const TerrainData& data) {
     assert(data.width == TERRAIN_MAP_SIZE + 1 && data.height == TERRAIN_MAP_SIZE + 1);
+    auto terrain = TerrainMap{};
     for (int x = 0; x < TERRAIN_MAP_SIZE; ++x) {
         for (int z = 0; z < TERRAIN_MAP_SIZE; ++z) {
             auto baseCoord = glm::ivec2{x, z} * VOXEL2SAMPLE;
@@ -162,7 +167,46 @@ TerrainMap::TerrainMap(const TerrainData& data) {
             }
         }
     }
+
+    return terrain;
 }
+
+// TerrainMap::TerrainMap(const TerrainData& data) {
+//     assert(data.width == TERRAIN_MAP_SIZE + 1 && data.height == TERRAIN_MAP_SIZE + 1);
+//     for (int x = 0; x < TERRAIN_MAP_SIZE; ++x) {
+//         for (int z = 0; z < TERRAIN_MAP_SIZE; ++z) {
+//             auto baseCoord = glm::ivec2{x, z} * VOXEL2SAMPLE;
+//             
+//             auto bottomLeft = data.at(x, z);
+//             auto bottomRight = data.at(x + 1, z);
+//             auto topLeft = data.at(x, z + 1);
+//             auto topRight = data.at(x + 1, z + 1);
+//
+//             for (int xInner = 0; xInner < VOXEL2SAMPLE; ++xInner) {
+//                 for (int zInner = 0; zInner < VOXEL2SAMPLE; ++zInner) {
+//                     auto voxelCoord = VoxelCoord2D(baseCoord + glm::ivec2{xInner, zInner});
+//
+//                     // Lerp between samples
+//                     float tRight = fade(float(xInner) / float(VOXEL2SAMPLE));
+//                     float tLeft = 1.0 - tRight;
+//                     float tTop = fade(float(zInner) / float(VOXEL2SAMPLE));
+//                     float tBottom = 1.0 - tTop;
+//
+//                     auto sample = 
+//                         bottomLeft * (tBottom * tLeft) + 
+//                         bottomRight * (tBottom * tRight) +
+//                         topLeft * (tTop * tLeft) +
+//                         topRight * (tTop * tRight);
+//
+//                     // Scale elevation based on sample and voxel resolution
+//                     sample.elevation /= VOXEL2METER;
+//
+//                     terrain[voxelCoord] = sample;
+//                 }
+//             }
+//         }
+//     }
+// }
 
 std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const TerrainMapCoord2D& mapCoord) {
     std::shared_ptr<std::promise<std::shared_ptr<TerrainMap>>> promise;
@@ -171,7 +215,7 @@ std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const TerrainMa
     {
         std::lock_guard lock(cacheMutex);
 
-        if (auto it = terrainMaps.find(mapCoord); it != terrainMaps.end()) {
+        if (auto it = terrainMaps.find(mapCoord.ivec2()); it != terrainMaps.end()) {
             lru.splice(lru.begin(), lru, it->second.lruIt);
             return it->second.future;
         }
@@ -181,8 +225,8 @@ std::shared_future<std::shared_ptr<TerrainMap>> Terrain::get_map(const TerrainMa
         future = promise->get_future().share();
 
         // Insert in cache
-        lru.push_front(mapCoord);
-        terrainMaps.emplace(mapCoord, CacheEntry{future, lru.begin()});
+        lru.push_front(mapCoord.ivec2());
+        terrainMaps.emplace(mapCoord.ivec2(), CacheEntry{future, lru.begin()});
 
         evict();
     }
@@ -214,7 +258,7 @@ TerrainMap Terrain::load(const TerrainMapCoord2D& mapCoord) {
 
     TerrainData data = parse_terrain_response(*response);
 
-    return TerrainMap{data};
+    return generate(data);
 }
 
 void Terrain::evict() {
@@ -259,7 +303,7 @@ float Terrain::Region::heighest_elevation() {
 }
 
 bool Terrain::terrain_loading_at(const TerrainMapCoord2D& mapCoord) {
-    if (auto it = terrainMaps.find(mapCoord); it != terrainMaps.end() &&
+    if (auto it = terrainMaps.find(mapCoord.ivec2()); it != terrainMaps.end() &&
         it->second.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         return true;
     }
@@ -268,7 +312,7 @@ bool Terrain::terrain_loading_at(const TerrainMapCoord2D& mapCoord) {
 
 TerrainSample Terrain::terrain_at(const VoxelCoord2D& worldCoord) {
     auto map = get_map(worldCoord.parent<TerrainMapCoord2D>()).get();
-    return map->terrain[worldCoord.offset_in<TerrainMapCoord2D>()];
+    return (*map)[worldCoord.offset_in<TerrainMapCoord2D>()];
 }
 
 Terrain::Region Terrain::terrain_at(const VoxelCoord2D& from, const VoxelCoord2D& to) {
@@ -280,6 +324,6 @@ Terrain::Region Terrain::terrain_at(const VoxelCoord2D& from, const VoxelCoord2D
     auto base = mapCoord.as<VoxelCoord2D>();
 
     auto map = get_map(mapCoord).get();
-    auto slice = map->terrain.plane_slice(from - base, to - base);
+    auto slice = map->plane_slice(from - base, to - base);
     return { std::move(map), slice };
 }

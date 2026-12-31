@@ -151,16 +151,16 @@ concept Streamable = requires(std::ostream& os, const T& value) {
 // Heap allocated bitset for compact bit packing
 template<size_t N>
 struct Bitset {
-    const static size_t WORD_COUNT = (N + 31) / 32;
-    const static size_t SIZE = WORD_COUNT * sizeof(uint32_t);
+    constexpr static size_t wordCount = (N + 31) / 32;
+    constexpr static size_t size = wordCount * sizeof(uint32_t);
 
     std::unique_ptr<uint32_t[]> words;
 
-    Bitset() : words(std::make_unique<uint32_t[]>(WORD_COUNT)) {}
+    Bitset() : words(std::make_unique<uint32_t[]>(wordCount)) {}
     
     // Deep copy constructor
-    Bitset(const Bitset& other) : words(std::make_unique<uint32_t[]>(WORD_COUNT)) {
-        std::copy_n(other.words.get(), WORD_COUNT, words.get());
+    Bitset(const Bitset& other) : words(std::make_unique<uint32_t[]>(wordCount)) {
+        std::copy_n(other.words.get(), wordCount, words.get());
     }
 
     // Deep copy assignment
@@ -168,7 +168,7 @@ struct Bitset {
         if (this == &other)
             return *this;
 
-        std::copy_n(other.words.get(), WORD_COUNT, words.get());
+        std::copy_n(other.words.get(), wordCount, words.get());
 
         return *this;
     }
@@ -189,7 +189,7 @@ struct Bitset {
     }
 
     bool any() const {
-        for (int i = 0; i < WORD_COUNT; ++i) {
+        for (int i = 0; i < wordCount; ++i) {
             uint32_t word = words[i];
             if (word != 0) return true;
         }
@@ -198,7 +198,7 @@ struct Bitset {
 
     size_t count() const {
         size_t count = 0;
-        for (int i = 0; i < WORD_COUNT; ++i) {
+        for (int i = 0; i < wordCount; ++i) {
             uint32_t word = words[i];
             count += std::popcount(word);
         }
@@ -219,7 +219,7 @@ struct Bitset {
         }
 
         // Count remaining bits in the partial word.
-        if (remainingBits > 0 && fullWords < WORD_COUNT) {
+        if (remainingBits > 0 && fullWords < wordCount) {
             uint32_t mask = (1u << remainingBits) - 1u;
             count += std::popcount(words[fullWords] & mask);
         }

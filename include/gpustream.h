@@ -11,23 +11,24 @@ constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
 constexpr size_t MAX_FEEDBACK = 512;
 
+template<typename Derived>
 struct Pointer {
     uint32_t bits = 0; // Defaults to unloaded with no geometry
 
-    // Makes a pointer with no geometry, but with the loaded bit set
-    static Pointer empty() {
-        return Pointer(0x2);
+    static Derived from_bits(uint32_t bits) {
+        Derived d;
+        d.bits = bits;
+        return d;
     }
+
+    // Makes a pointer with no geometry, but with the loaded bit set
+    static Derived empty() { return from_bits(0x2); }
 
     // Makes an unloaded pointer with an LOD color and geometry bit set
-    static Pointer unloaded(uint32_t lod_color) {
-        return Pointer((lod_color << 8) | 0x1); 
-    }
+    static Derived unloaded(uint32_t lod_color) { return from_bits((lod_color << 8) | 0x1); }
 
     // Makes a pointer loaded and and geometry bit set
-    static Pointer loaded(uint32_t pointer) {
-        return Pointer((pointer << 8) | 0x3);
-    }
+    static Derived loaded(uint32_t pointer) { return from_bits((pointer << 8) | 0x3); }
 
     uint32_t index() const { return bits >> 8; }
     uint32_t lod_color() const { return bits >> 8; }
@@ -48,8 +49,8 @@ struct Pointer {
     }
 };
 
-using BrickPointer = Pointer;
-using ChunkPointer = Pointer;
+struct BrickPointer : Pointer<BrickPointer> {};
+struct ChunkPointer : Pointer<ChunkPointer> {};
 
 // Memory stream procedure
 // Check for chunks that must be loaded from disk, and start loading.
@@ -63,7 +64,7 @@ class GPUStream {
     using RequestFlags = utils::Bitset<ChunkGrid::volume>;
 
     struct RawBrickmap {
-        uint32_t solidMask[Brickmap::Bitset::WORD_COUNT];
+        uint32_t solidMask[Brickmap::Bitset::wordCount];
         uint32_t voxelPointer;
         uint32_t lodColor;
     };
@@ -104,6 +105,6 @@ class GPUStream {
     void upload_chunk_pointer(ChunkPointer ptr, size_t index);
     void upload_request_flags(const RequestFlags& flags);
 
-    std::vector<glm::ivec3> fetch_feedback();
+    std::vector<ChunkCoord3D> fetch_feedback();
 
 };

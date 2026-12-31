@@ -1,5 +1,8 @@
 #include <utils.h>
 
+namespace utils {
+
+
 std::string file2string(const std::string filePath) {
     std::ifstream file(filePath);
 
@@ -10,3 +13,5 @@ std::string file2string(const std::string filePath) {
     buffer << file.rdbuf();
     return buffer.str();
 }
+
+};

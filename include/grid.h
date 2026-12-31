@@ -237,8 +237,8 @@ class BoxSlice {
         Iterator(G& grid, glm::ivec3 start, glm::ivec3 end, glm::ivec3 coord) :
             grid(&grid), start(std::move(start)), end(std::move(end)), c(std::move(coord)) {}
 
-        reference operator*() const { return (*grid)[c]; }
-        pointer operator->() { return &(*grid)[c]; }
+        reference operator*() const { return (*grid)[Coord(c)]; }
+        pointer operator->() { return &(*grid)[Coord(c)]; }
 
         // Prefix increment
         Iterator& operator++() { 
@@ -298,7 +298,7 @@ class BoxEnumerator {
     };
 
     public:
-    explicit BoxEnumerator(G slice) : slice(std::move(slice)) {}
+    explicit BoxEnumerator(Slice slice) : slice(std::move(slice)) {}
 
     Iterator begin() { return Iterator{ std::begin(slice) }; }
     Iterator end() { return Iterator{ std::end(slice) }; }
@@ -306,7 +306,7 @@ class BoxEnumerator {
 
 template<typename G>
 auto enumerate3d(BoxSlice<G> slice) {
-    return BoxEnumerator<G>(std::move(slice));
+    return BoxEnumerator(std::move(slice));
 }
 
 
@@ -448,8 +448,8 @@ class PlaneSlice {
         Iterator(G& grid, glm::ivec2 start, glm::ivec2 end, glm::ivec2 coord) :
             grid(&grid), start(std::move(start)), end(std::move(end)), c(std::move(coord)) {}
 
-        reference operator*() const { return (*grid)[c]; }
-        pointer operator->() { return &(*grid)[c]; }
+        reference operator*() const { return (*grid)[Coord(c)]; }
+        pointer operator->() { return &(*grid)[Coord(c)]; }
 
         // Prefix increment
         Iterator& operator++() { 
@@ -513,12 +513,13 @@ class PlaneEnumerator {
 
 template<typename G>
 auto enumerate2d(PlaneSlice<G> slice) {
-    return PlaneEnumerator<G>(std::move(slice));
+    return PlaneEnumerator(std::move(slice));
 }
 
 template<typename G>
 class FlatSlice {
     using Ref = std::remove_reference_t<decltype(std::declval<G&>()[size_t{0}])>; // T& or const T&
+    using Ptr = std::remove_reference_t<Ref>*;
     using T   = std::remove_cv_t<std::remove_reference_t<Ref>>;
 
     G& grid;
@@ -534,7 +535,7 @@ public:
         using difference_type   = std::ptrdiff_t;
         using value_type        = T;
         using reference         = Ref;
-        using pointer           = T*;
+        using pointer           = Ptr;
 
         pointer ptr = nullptr;
         Iterator() = default;
