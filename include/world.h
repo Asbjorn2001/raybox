@@ -37,8 +37,9 @@ class World {
     // Grid of pointers
     ChunkGrid chunkGrid;
 
-    // Brickmap workers
-    WorkerPool workers{4};
+    // Background workers
+    // TODO: Move work entirely into chunkpool
+    WorkerPool workers{8};
 
     std::list<RequestEntry> chunkRequests;
 

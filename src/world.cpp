@@ -59,7 +59,7 @@ void World::update(const VoxelCoord3D& worldCenter) {
         // Fetch the ready brickmap
         Chunk chunk = entry.future.get();
 
-        // If entry is still valid, upload the brickmap
+        // If entry is still valid, upload chunk
         if (ChunkGrid::in_bounds(newLocal)) {
             // Safety check if pointer is already loaded, and add to deletion
             auto oldPointer = chunkGrid[newLocal];
@@ -123,8 +123,9 @@ void World::update(const VoxelCoord3D& worldCenter) {
         gridMoved = true;
     }
 
-    // std::cout << std::format("Processed: {}, Requested: {}, Remaining: {}\n", 
-    //         processed, gpuRequests.size(), brickmapRequests.size());
+    std::cout << std::format("Processed: {}, Requested: {}, Remaining: {}\n", 
+            processed, gpuRequests.size(), chunkRequests.size());
+    // print(chunkGrid);
 
     // 4. Update GPU data
     // Rebuild request flags if grid moved, to avoid duplicate requests
@@ -140,7 +141,7 @@ void World::update(const VoxelCoord3D& worldCenter) {
         // Upload the entire shifted brickgrid, and the updated request flags
         gpuStream.upload_chunkgrid(chunkGrid);
         gpuStream.upload_request_flags(flags);
-    } else { // Otherwise only upload the dirty brick pointers
+    } else { // Otherwise only upload the dirty pointers
         for (auto coord : dirtyCoords) {
             gpuStream.upload_chunk_pointer(chunkGrid[coord], ChunkGrid::coord2index(coord));
         } 

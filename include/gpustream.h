@@ -6,10 +6,10 @@
 #include <glad/glad.h>
 
 constexpr int MAX_BRICKMAPS = MAX_CHUNKS * BRICK2CHUNK * BRICK2CHUNK * BRICK2CHUNK / 2;
-constexpr size_t MAX_SETS = MAX_BRICKMAPS / 8;
+constexpr size_t MAX_SETS = MAX_BRICKMAPS / 4;
 constexpr size_t MIN_BLOCK_SIZE = VOXEL2BRICK;
 constexpr size_t MAX_BLOCK_SIZE = VOXEL2BRICK * VOXEL2BRICK * VOXEL2BRICK;
-constexpr size_t MAX_FEEDBACK = 512;
+constexpr size_t MAX_FEEDBACK = 128;
 
 template<typename Derived>
 struct Pointer {
@@ -84,8 +84,8 @@ class GPUStream {
     GLuint materialBuffer;
 
     // GPU allocators
-    FixedBlockAllocator<RawBrickmap, MAX_BRICKMAPS> brickmapAllocator;
-    FixedBlockAllocator<BrickGrid, MAX_CHUNKS> chunkAllocator;
+    FixedBlockAllocator<sizeof(RawBrickmap), MAX_BRICKMAPS> brickmapAllocator;
+    FixedBlockAllocator<BrickGrid::size, MAX_CHUNKS> chunkAllocator;
     SetAllocator<MAX_SETS, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE> voxelAllocator;
 
     // Maps brickmaps to their respective voxel pointers for deletion;

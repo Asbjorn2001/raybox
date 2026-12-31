@@ -24,17 +24,17 @@ class SetAllocator {
     static_assert(MaxBlockSize >= MinBlockSize);
 
     public:
-    static constexpr size_t MIN_BIT = std::bit_width(MinBlockSize - 1);
-    static constexpr size_t MAX_BIT = std::bit_width(MaxBlockSize - 1);
-    static constexpr size_t MAX_DEPTH = MAX_BIT - MIN_BIT + 1;
-    static constexpr size_t TOTAL_SIZE = Sets * MaxBlockSize;
+    static constexpr size_t minBit = std::bit_width(MinBlockSize - 1);
+    static constexpr size_t maxBit = std::bit_width(MaxBlockSize - 1);
+    static constexpr size_t maxDepth = maxBit - minBit + 1;
+    static constexpr size_t capacity = Sets * MaxBlockSize;
 
-    SetAllocator() {
+    SetAllocator() : sets(std::make_unique<BuddyNode*[]>(Sets)) {
         for (int setIdx = 0; setIdx < Sets; setIdx++) {
             sets[setIdx] = nullptr;
-            largestTable[MAX_DEPTH - 1].insert(setIdx);
+            largestTable[maxDepth - 1].insert(setIdx);
         }
-        availableMask |= uint64_t(1) << (MAX_DEPTH - 1);
+        availableMask |= uint64_t(1) << (maxDepth - 1);
     }
 
     std::optional<size_t> malloc(size_t size) {
@@ -42,7 +42,7 @@ class SetAllocator {
             return std::nullopt;
 
         size_t target = std::max(size, MinBlockSize);
-        size_t idx = std::bit_width(target - 1) - MIN_BIT;
+        size_t idx = std::bit_width(target - 1) - minBit;
 
         uint64_t validMask = availableMask & (~uint64_t(0) << idx);
         if (validMask == 0)
@@ -59,9 +59,9 @@ class SetAllocator {
         auto& set = sets[setIdx];
         auto node = add(set, size, MinBlockSize, MaxBlockSize);
         if (set->largest == 0) {
-            largestTable[MAX_DEPTH].insert(setIdx);
+            largestTable[maxDepth].insert(setIdx);
         } else {
-            size_t newIdx = std::countr_zero(set->largest) - MIN_BIT;
+            size_t newIdx = std::countr_zero(set->largest) - minBit;
             largestTable[newIdx].insert(setIdx);
             availableMask |= (uint64_t(1) << newIdx);
         }
@@ -70,17 +70,17 @@ class SetAllocator {
     }
 
     void free(size_t pointer) {
-        if (pointer >= TOTAL_SIZE)
+        if (pointer >= capacity)
             return;
 
         size_t setIdx = pointer / MaxBlockSize;
         auto& set = sets[setIdx];
         if (!set) return;
-        size_t idx = set->largest ? std::countr_zero(set->largest) - MIN_BIT : MAX_DEPTH;
+        size_t idx = set->largest ? std::countr_zero(set->largest) - minBit : maxDepth;
 
         size_t setBase = setIdx * MaxBlockSize;
         remove(set, pointer - setBase);
-        size_t newIdx = set ? std::countr_zero(set->largest) - MIN_BIT : MAX_DEPTH - 1;
+        size_t newIdx = set ? std::countr_zero(set->largest) - minBit : maxDepth - 1;
 
         if (idx != newIdx) {
             largestTable[idx].erase(setIdx);
@@ -94,15 +94,15 @@ class SetAllocator {
 
     void print() {
         int i = 0;
-        for (auto set : sets) {
+        for (int i = 0; i < Sets; ++i) {
+            auto set = sets[i];
             size_t blockSize = set != nullptr ? set->largest : MaxBlockSize;
             std::cout << std::format("Largest block of set ({}): {}\n", i, blockSize);
-            i++;
         }
 
         i = 0;
         for (auto entry : largestTable) {
-            size_t blockSize = i == MAX_DEPTH ? 0 : 1 << (i + MIN_BIT);
+            size_t blockSize = i == maxDepth ? 0 : 1 << (i + minBit);
             std::cout << std::format("({}) Sets with largest block of ({}): ", i, blockSize);
             for (auto setIdx : entry) {
                 std::cout << setIdx << ", ";
@@ -113,15 +113,17 @@ class SetAllocator {
     }
 
     private:
-    BuddyNode* sets[Sets];
-    std::unordered_set<size_t> largestTable[MAX_DEPTH + 1];
+    std::unique_ptr<BuddyNode*[]> sets;
+    std::unordered_set<size_t> largestTable[maxDepth + 1];
     uint64_t availableMask{0};
 };
 
-template<typename T, size_t N>
+template<size_t BlockSize, size_t N>
 class FixedBlockAllocator {
     public:
-    static constexpr size_t TOTAL_SIZE = N * sizeof(T);
+    static constexpr size_t numSlots = N;
+    static constexpr size_t blockSize = BlockSize;
+    static constexpr size_t capacity = N * BlockSize;
 
     FixedBlockAllocator() {
         for (size_t i = 0; i < N; i++) {

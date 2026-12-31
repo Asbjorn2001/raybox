@@ -131,7 +131,7 @@ class Terrain {
     std::list<glm::ivec2> lru;
 
     // Terrain workers
-    WorkerPool workers{5};
+    WorkerPool workers{2};
 
     httplib::Client terrainCli;
 

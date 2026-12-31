@@ -20,12 +20,14 @@ DEPS = $(OBJECTS:.o=.d)
 MAIN = main.cpp
 
 # Default configuration
-BUILD ?= release
+BUILD ?= normal
 
 ifeq ($(BUILD),debug)
     CXXFLAGS += $(DEBUG)
 else ifeq ($(BUILD),release)
     CXXFLAGS += $(RELEASE)
+else ifeq ($(BUILD),normal)
+	# Do nothing
 else
     $(error Invalid BUILD configuration: $(BUILD))
 endif

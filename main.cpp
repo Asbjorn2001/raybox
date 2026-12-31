@@ -90,7 +90,8 @@ int main() {
     glCullFace(GL_BACK);
     glEnable(GL_CULL_FACE);
 
-    Player player = { glm::vec3{-1500.0, 0.0, -500.0}, 0.0, 0.0 };
+    Player player = { glm::vec3{-1000.0, 20.0, 200.0}, 0.0, 0.0 };
+    // Player player = { glm::vec3{0.0, 0.0, 0.0}, 0.0, 0.0 };
     World world{VoxelCoord3D(player.position)};
 
     GLuint screenVao = generate_vao(screenQuad);
@@ -111,7 +112,7 @@ int main() {
     const GLint cameraPosLocation = glGetUniformLocation(program, "cameraPos");
     const GLint screenSizeLocation = glGetUniformLocation(program, "screenSize");
     const GLint baseCoordLocation = glGetUniformLocation(program, "baseCoord");
-    const GLint gridDimLocation = glGetUniformLocation(program, "GRID_DIM");
+    const GLint chunk2worldLocation = glGetUniformLocation(program, "CHUNK2WORLD");
 
     double nextLogTime = 0.0;
     while (!glfwWindowShouldClose(window)) {
@@ -184,7 +185,7 @@ int main() {
         glUniform3iv(baseCoordLocation, 1, (const GLint*)&baseCoord); 
 
         // Set render distance
-        glUniform1ui(gridDimLocation, BRICK2WORLD);
+        glUniform1ui(chunk2worldLocation, CHUNK2WORLD);
 
         glBindVertexArray(screenVao);
         glDrawArrays(GL_TRIANGLES, 0, screenQuad.size());

@@ -15,6 +15,7 @@ Voxel Chunk::remove(const VoxelCoord3D& localCoord) {
     return brickmap.remove(localCoord.offset_in<BrickCoord3D>());
 }
 
+// TODO: use views any
 bool Chunk::has_geometry() {
     for (const auto& brickmap : brickGrid.flat_slice()){
         if (brickmap.has_geometry())

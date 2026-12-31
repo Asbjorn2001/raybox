@@ -212,7 +212,7 @@ class BoxSlice {
     public:
     using Coord = typename G::Coord;
 
-    using Ref   = std::remove_reference_t<decltype(std::declval<G&>()[std::declval<Coord>()])>;
+    using Ref   = decltype(std::declval<G&>()[std::declval<Coord>()]);
     using Ptr   = std::remove_reference_t<Ref>*;
     using T     = std::remove_cv_t<std::remove_reference_t<Ref>>;
 
@@ -423,7 +423,7 @@ class PlaneSlice {
     public:
     using Coord = typename G::Coord;
 
-    using Ref   = std::remove_reference_t<decltype(std::declval<G&>()[std::declval<Coord>()])>;
+    using Ref   = decltype(std::declval<G&>()[std::declval<Coord>()]);
     using Ptr   = std::remove_reference_t<Ref>*;
     using T     = std::remove_cv_t<std::remove_reference_t<Ref>>;
 
@@ -518,7 +518,7 @@ auto enumerate2d(PlaneSlice<G> slice) {
 
 template<typename G>
 class FlatSlice {
-    using Ref = std::remove_reference_t<decltype(std::declval<G&>()[size_t{0}])>; // T& or const T&
+    using Ref = decltype(std::declval<G&>()[size_t{0}]); // T& or const T&
     using Ptr = std::remove_reference_t<Ref>*;
     using T   = std::remove_cv_t<std::remove_reference_t<Ref>>;
 
