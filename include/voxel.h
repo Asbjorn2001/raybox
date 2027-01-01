@@ -1,6 +1,7 @@
 #pragma once
 
 #include <common.h>
+#include <coord.h>
 
 #define VOXEL_TYPES(X) \
     /* name                 r   g   b   a   reflect  shine  texture*/ \
@@ -46,3 +47,7 @@ inline constexpr std::array<Material, 256> materials = [] {
 inline constexpr const Material& material_of(uint8_t v) {
     return materials[v]; // v is always < 256
 }
+
+constexpr glm::vec3 cubeNormals[6]   = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+constexpr glm::uvec3 uCubeNormals[6] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+constexpr glm::ivec3 iCubeNormals[6] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };

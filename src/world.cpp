@@ -80,7 +80,7 @@ void World::update(const VoxelCoord3D& worldCenter) {
         ++processed;
     }
 
-    // 2. Process feedback and enqueue brickmap generation tasks
+    // 2. Process feedback and enqueue chunk generation tasks
     auto gpuRequests = gpuStream.fetch_feedback();
     for (auto localChunkCoord : gpuRequests) {
         auto chunkCoord = localChunkCoord + baseChunkCoord;
@@ -96,8 +96,12 @@ void World::update(const VoxelCoord3D& worldCenter) {
             // Waits on chunk if needed, then process it and set the value
             const auto chunk = chunks.get(chunkCoord).get();
 
+            // Make copy, and preprocess it
+            auto chunkCopy = *chunk;
+            preprocess(chunkCopy);
+
             // Set value
-            promise->set_value(*chunk);
+            promise->set_value(std::move(chunkCopy));
         });
     }
 

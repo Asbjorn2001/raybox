@@ -130,10 +130,9 @@ GLuint GPUStream::upload_chunk(const Chunk& chunk) {
     size_t chunkIndex = *chunkResult;
 
     BrickGrid brickGrid{};
-    auto slice = chunk.brickGrid.flat_slice();
-    for (const auto [i, brickmap] : std::views::enumerate(slice)) {
-        if (brickmap.has_geometry())
-            brickGrid[i] = BrickPointer::loaded(upload_brickmap(preprocess(brickmap)));
+    for (const auto [i, bm] : std::views::enumerate(chunk.brickGrid.flat_slice())) {
+        if (bm.has_geometry())
+            brickGrid[i] = BrickPointer::loaded(upload_brickmap(bm));
         else
             brickGrid[i] = BrickPointer::empty();
     }

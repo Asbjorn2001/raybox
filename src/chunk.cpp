@@ -1,4 +1,5 @@
 #include <chunk.h>
+#include <ranges>
 
 Voxel Chunk::get(const VoxelCoord3D& localCoord) const {
     auto brickmap = brickGrid[localCoord.parent<BrickCoord3D>()];
@@ -15,13 +16,54 @@ Voxel Chunk::remove(const VoxelCoord3D& localCoord) {
     return brickmap.remove(localCoord.offset_in<BrickCoord3D>());
 }
 
-// TODO: use views any
+bool Chunk::is_solid(const VoxelCoord3D& localCoord) {
+    auto brickmap = brickGrid[localCoord.parent<BrickCoord3D>()];
+    return brickmap.get(localCoord.offset_in<BrickCoord3D>()) != AIR;
+}
+
 bool Chunk::has_geometry() {
-    for (const auto& brickmap : brickGrid.flat_slice()){
-        if (brickmap.has_geometry())
-            return true;
+    return std::ranges::any_of(
+        brickGrid.flat_slice(),
+        [](auto bm){ return bm.has_geometry(); }
+    );
+}
+
+int Chunk::voxel_count() {
+    auto voxelCounts = brickGrid.flat_slice() 
+        | std::views::transform([](auto bm){ return bm.solidMask.count(); });
+    return std::ranges::fold_left(voxelCounts, 0, std::plus());
+}
+
+// TODO: Should be possible to iterate only solid voxels, using the brickmap bitsets
+// Maybe impl a general function to iterate solid voxels.
+void preprocess(Chunk& chunk) {
+    if (chunk.voxel_count() < 7)
+        return;
+
+    std::vector<VoxelCoord3D> toDelete;
+    for (int x = 1; x < VOXEL2CHUNK - 1; ++x) {
+        for (int y = 1; y < VOXEL2CHUNK - 1; ++y) {
+            for (int z = 1; z < VOXEL2CHUNK - 1; ++z) {
+                VoxelCoord3D coord{ x, y, z };
+                if (!chunk.is_solid(coord))
+                    continue;
+
+                bool shouldRemove = true;
+                for (auto normal : iCubeNormals) {
+                    if (!chunk.is_solid(coord + VoxelCoord3D(normal))) {
+                        shouldRemove = false;
+                        break;
+                    }
+                }
+
+                if (shouldRemove)
+                    toDelete.push_back(coord);
+            }
+        }
     }
-    return false;
+
+    for (auto coord : toDelete)
+        chunk.remove(coord);
 }
 
 Chunk ChunkPool::generate(const ChunkCoord3D& worldCoord) {

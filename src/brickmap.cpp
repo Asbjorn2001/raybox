@@ -37,25 +37,14 @@ Voxel Brickmap::remove(const VoxelCoord3D& localCoord) {
     return voxel;
 }
 
-bool Brickmap::has_geometry() const {
-    return solidMask.any();
-}
+bool Brickmap::has_geometry() const { return solidMask.any(); }
 
-Brickmap preprocess(const Brickmap& brickmap) {
+void preprocess(Brickmap& brickmap) {
     if (brickmap.solidMask.count() < 7) // 6 or less voxels cant have occlusions
-        return brickmap;
-
-    constexpr VoxelCoord3D faces[6] = {
-        { 1, 0, 0 },
-        { -1, 0, 0 },
-        { 0, 1, 0 },
-        { 0, -1, 0 },
-        { 0, 0, 1 },
-        { 0, 0, -1 },
-    };
+        return;
 
     // Remove fully occluded voxels
-    Brickmap newBrickmap = brickmap;
+    std::vector<VoxelCoord3D> toRemove;
     for (int x = 1; x < VOXEL2BRICK - 1; x++) {
         for (int y = 1; y < VOXEL2BRICK - 1; y++) {
             for (int z = 1; z < VOXEL2BRICK - 1; z++) {
@@ -64,28 +53,30 @@ Brickmap preprocess(const Brickmap& brickmap) {
                 if (!brickmap.solidMask.test(bitPos)) continue;
 
                 bool shouldRemove = true;
-                for (auto& face : faces) {
-                    if (!brickmap.solidMask.test(Brickmap::VoxelGrid::coord2index(coord + face))) {
+                for (auto& normal : iCubeNormals) {
+                    if (!brickmap.solidMask.test(Brickmap::VoxelGrid::coord2index(coord + VoxelCoord3D(normal)))) {
                         shouldRemove = false;
                         break;
                     }
                 }
 
                 if (shouldRemove)
-                    newBrickmap.remove(coord);
+                    toRemove.push_back(coord);
             }
         }
     }
 
+    for (auto coord : toRemove)
+        brickmap.remove(coord);
+
     // Compute LOD color by picking the color of the voxel type with the
     // most instances in the brickmap.
     int counter[Voxel::VOXEL_COUNT]{};
-    for (auto voxel : newBrickmap.voxels) {
+    for (auto voxel : brickmap.voxels) 
         ++counter[voxel];
-    }
+    
     auto maxIt = std::max_element(std::begin(counter), std::end(counter));
     auto maxIdx = std::distance(std::begin(counter), maxIt);
-    newBrickmap.lodColor = maxIdx; // TODO: Replace name "lodColor" with "lodVoxel"
 
-    return newBrickmap;
+    brickmap.lodColor = maxIdx; // TODO: Replace name "lodColor" with "lodVoxel"
 }

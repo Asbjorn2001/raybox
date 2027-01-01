@@ -19,8 +19,7 @@ struct Chunk {
 
     // Chunk generated from a voxel grid
     Chunk(const VoxelGrid& voxels) {
-        auto slice = brickGrid.flat_slice();
-        for (auto [index, brickmap] : std::views::enumerate(slice)) {
+        for (auto [index, brickmap] : std::views::enumerate(brickGrid.flat_slice())) {
             auto brickCoord = BrickGrid::index2coord(index);
             auto base = brickCoord.as<VoxelCoord3D>();
             brickmap = Brickmap(voxels.box_slice(base, base + VOXEL2BRICK));
@@ -30,7 +29,11 @@ struct Chunk {
     Voxel get(const VoxelCoord3D& localCoord) const;
     void set(const VoxelCoord3D& localCoord, Voxel voxel);
     Voxel remove(const VoxelCoord3D& localCoord);
+    bool is_solid(const VoxelCoord3D& localCoord);
+    int voxel_count();
     bool has_geometry();
+
+    friend void preprocess(Chunk& chunk);
 };
 
 class ChunkPool {

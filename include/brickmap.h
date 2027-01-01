@@ -32,7 +32,8 @@ struct Brickmap {
     void set(const VoxelCoord3D& localCoord, Voxel voxel);
     Voxel remove(const VoxelCoord3D& localCoord);
     bool has_geometry() const;
+
+    friend void preprocess(Brickmap& brickmap);
 };
 
-Brickmap preprocess(const Brickmap& brickmap);
 

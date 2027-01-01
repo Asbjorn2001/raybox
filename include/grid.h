@@ -28,6 +28,7 @@ class Grid3D {
     std::unique_ptr<T[]> grid;
 
     public:
+    constexpr static int units = Units; // The units of the coordinates used by this grid
     constexpr static int length = N; // Length of an axis
     constexpr static int area = N * N; // Area of a side
     constexpr static int volume = N * N * N; // Total volume of the grid
@@ -110,12 +111,12 @@ class Grid3D {
 
     constexpr auto flat_slice(size_t start = 0, size_t end = volume) {
         assert(start >= 0 && end <= volume && start <= end);
-        return FlatSlice(*this, start, end);
+        return FlatSlice(this, start, end);
     }
 
     constexpr auto flat_slice(size_t start = 0, size_t end = volume) const {
         assert(start >= 0 && end <= volume && start <= end);
-        return FlatSlice(*this, start, end);
+        return FlatSlice(this, start, end);
     }
 
     /// Shifts the grid in the direction of delta, setting out-of-bounds values to default values,
@@ -322,6 +323,7 @@ class Grid2D {
     std::unique_ptr<T[]> grid;
 
     public:
+    constexpr static int units = Units; // The units of the coordinates used by this grid
     constexpr static int length = N; // Length of an axis
     constexpr static int area = N * N; // Area of a side
     constexpr static int size = area * sizeof(T); // Total size of grid in bytes
@@ -517,18 +519,17 @@ auto enumerate2d(PlaneSlice<G> slice) {
 }
 
 template<typename G>
-class FlatSlice {
+class FlatSlice : public std::ranges::view_interface<FlatSlice<G>> {
     using Ref = decltype(std::declval<G&>()[size_t{0}]); // T& or const T&
     using Ptr = std::remove_reference_t<Ref>*;
     using T   = std::remove_cv_t<std::remove_reference_t<Ref>>;
 
-    G& grid;
-    size_t s;
-    size_t e;
+    G* grid = nullptr;
+    size_t s{0};
+    size_t e{0};
 
 public:
-    FlatSlice(G& grid, size_t start, size_t end) 
-        : grid(grid), s(start), e(end) {}
+    FlatSlice(G* grid, size_t start, size_t end) : grid(grid), s(start), e(end) {}
 
     struct Iterator {
         using iterator_category = std::forward_iterator_tag;
@@ -548,6 +549,7 @@ public:
         friend bool operator==(const Iterator&, const Iterator&) = default;
     };
 
-    Iterator begin() { return Iterator{ &grid[0] + s }; }
-    Iterator end()   { return Iterator{ &grid[0] + e }; }
+    size_t size() { return e - s; }
+    Iterator begin() { return Iterator{ &(*grid)[0] + s }; }
+    Iterator end()   { return Iterator{ &(*grid)[0] + e }; }
 };
